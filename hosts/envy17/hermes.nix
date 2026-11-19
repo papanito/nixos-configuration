@@ -46,7 +46,22 @@
       "firecrawl"
     ];
     settings = {
+      # Default stays OpenRouter; switch per session via /model.
       model.default = "openrouter/free";
+
+      # Ollama Cloud (ollama.com) is a built-in provider (ollama-cloud); it
+      # needs only OLLAMA_API_KEY in the hermes_env sops blob, which the
+      # module's env merge ships to HERMES_HOME.
+
+      # Nous Portal / Hermes Cloud via API key (no OAuth): the Portal
+      # inference API is OpenAI-compatible with OpenRouter-style model ids.
+      # NOTE: an API key bills Portal credits pay-as-you-go; plan-included
+      # usage would require the OAuth login, which a headless host avoids.
+      providers.nous-portal = {
+        name = "Nous Portal";
+        base_url = "https://inference-api.nousresearch.com/v1";
+        key_env = "NOUS_PORTAL_API_KEY";
+      };
 
       # The Ares mobile companion uses the MagicDNS name; the dashboard pins
       # the Host header to the bind address (GHSA-ppp5-vxwm-4cf7 rebinding

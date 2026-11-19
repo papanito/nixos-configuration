@@ -11,7 +11,7 @@ Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners use
 - Runner auth tokens: `hosts/envy17/secrets.yaml` (`gitlab_runner_token`, `gitlab_runner_nixos_token`).
 - Pipeline definition: `.gitlab-ci.yml` at the repository root.
 - Hermes-agent configuration: `hosts/envy17/hermes.nix` (enabled via `default.nix` imports).
-- Hermes credential: `hosts/envy17/secrets.yaml` (`hermes_env`). `hosts/envy17/gcp-config.json` is unused since Google Chat support was removed.
+- Hermes credential: `hosts/envy17/secrets.yaml` (`hermes_env`) holds the provider API keys (OpenRouter, Ollama Cloud, Nous Portal). `hosts/envy17/gcp-config.json` is unused since Google Chat support was removed.
 
 ## Local Contracts
 
@@ -49,8 +49,12 @@ Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners use
   - **Basic provider** (`settings.dashboard.basic_auth.username/password_hash` in the rendered config): browser login form (`aedu`). The scrypt hash is committed, the plaintext password is not; the `secret` (HMAC session key) ships via `config.sops.secrets."hermes_dashboard_secret"` as a systemd EnvironmentFile.
   - Rotation: token/secret live in `hosts/envy17/secrets.yaml` (`sops`, then redeploy); password = regenerate the hash and commit.
 - `settings`-only changes do NOT restart `hermes-backend` (the unit file is unchanged); a manual `sudo systemctl restart hermes-backend` is needed after config edits. Without a provider the backend refuses to bind and crash-loops — check `journalctl -u hermes-backend`. 2026-11-18→19 lesson: a cleanly **stopped** `hermes-backend` (journal shows "Deactivated successfully" and then nothing) presents to Ares exactly like a crash-loop, but it only recovers with the next activation or a manual restart — check `systemctl is-active hermes-backend` first and don't assume a crash-loop.
-- Secrets: `sops.secrets.hermes_env` from `secrets.yaml` passed as `environmentFiles`; it holds the OpenRouter API key.
-- Model endpoint is OpenRouter (`openrouter/free`) via `OPENAI_API_BASE`. The service runs headless; the `nixos` user (group `hermes`) drives it with hermes CLI commands against `/var/lib/hermes`.
+- Secrets: `sops.secrets.hermes_env` from `secrets.yaml` passed as `environmentFiles`; it holds the provider API keys, merged into `HERMES_HOME` by the module's env merge (this is how the OpenRouter key reaches the agent; new keys follow the same path).
+- Model providers: default is OpenRouter (`openrouter/free`) via `OPENAI_API_BASE`. Two API-key providers ride along (no OAuth/MCP on this headless host):
+  - `ollama-cloud` (Ollama Cloud, ollama.com/v1, built-in provider) — activated by `OLLAMA_API_KEY` in `hermes_env`; model ids keep `model:tag` form (e.g. `gpt-oss:120b`); catalog discovered from `ollama.com/v1/models`.
+  - `nous-portal` (Nous Portal / Hermes Cloud inference API) — declared in `settings.providers.nous-portal` (`base_url` `https://inference-api.nousresearch.com/v1`, `key_env: NOUS_PORTAL_API_KEY`); OpenRouter-style model ids; an API key bills Portal credits pay-as-you-go (plan-included usage only via OAuth, not used here).
+  - Switch per session with `/model` or `--provider <name>`; changing the default means `settings.model = { provider = ...; default = ...; }` in `hermes.nix`.
+- The service runs headless; the `nixos` user (group `hermes`) drives it with hermes CLI commands against `/var/lib/hermes`.
 
 ## Work Guidance
 
