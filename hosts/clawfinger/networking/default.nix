@@ -15,6 +15,9 @@
   ];
   networking = {
     interfaces.wlo1.mtu = 1492;
+
+    # Allow Orca Mobile pairing over Tailscale without exposing it on LAN/Wi-Fi.
+    firewall.interfaces.tailscale0.allowedTCPPorts = [ 6768 ];
   };
 
   # Disable USB Autosuspend

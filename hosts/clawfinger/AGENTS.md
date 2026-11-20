@@ -58,6 +58,12 @@ Local workstation host (Tuxedo laptop, x86_64, GNOME/Wayland on Intel iGPU, libv
 - A `duration` other than `always` expires, and `once` is never registered in the
   running rule set — declarative rules must use `always`.
 
+### Orca Mobile
+
+- `networking/default.nix` allows TCP 6768 only on `tailscale0` for direct Orca Mobile
+  pairing; do not expose it globally. Desktop Orca owns the listener, so do not start a
+  second `orca serve` for the same profile.
+
 ## Work Guidance
 
 - Build parallelism is capped by `nix.settings.cores = 8` in `default.nix`. binfmt/qemu-user
@@ -107,6 +113,8 @@ nix eval '.#nixosConfigurations.clawfinger.config.boot.loader.systemd-boot.confi
 nix eval '.#nixosConfigurations.clawfinger.config.nix.settings.cores' # must be 8
 # Verify udev rule targets the PCI function (must contain DRIVER=="nvme")
 nix eval --raw '.#nixosConfigurations.clawfinger.config.services.udev.extraRules' | grep DRIVER
+# Orca Mobile is exposed only through Tailscale
+nix eval --json '.#nixosConfigurations.clawfinger.config.networking.firewall.interfaces.tailscale0.allowedTCPPorts' # must be [6768]
 ```
 
 After deploy + reboot: `/proc/cmdline` must contain `i915.enable_dc=0`; `journalctl -b | grep 'froze unit'` should show no user.slice freezing on suspend. After a switch (no reboot required): both `/sys/class/nvme/nvme*/device/power/control` must be `on` and `d3cold_allowed` must be `0`.
