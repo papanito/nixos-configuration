@@ -43,11 +43,11 @@ in
         enable = true;
         # "sufficient" means if u2f auth succeeds, PAM chain stops. If it fails or is not used, PAM continues.
         control = "sufficient";
-        authFile = "/etc/security/fido2_keys"; # Ensure your key is enrolled here
+        settings.authfile = "/etc/security/fido2_keys"; # Ensure your key is enrolled here
         # # Point to the generated u2f_keys file.
         # # We use pkgs.writeText so the file is managed by Nix and available for all users.
         # # Make sure to replace <your_username> and the content with your actual generated key data.
-        # authFile = pkgs.writeText "u2f_keys" ''
+        # settings.authfile = pkgs.writeText "u2f_keys" ''
         #   yourusername:keyHandle,userKey,coseType,options # Replace with content from ~/.config/Yubico/u2f_keys
         #   # Add more lines if you have multiple users or keys
         # '';
