@@ -22,7 +22,12 @@
     gc = {
       dates = "daily";
       automatic = true;
-      persistent = true;
+      # Never catch up on a missed run at boot: a catch-up GC deletes a large
+      # backlog while the desktop is still starting (nix-gc took 2m35s and
+      # competed with restic and session startup). Skipped runs wait for the
+      # next calendar slot instead.
+      persistent = false;
+      randomizedDelaySec = "1h";
       options = "--delete-older-than 30d";
     };
     settings = {
@@ -48,6 +53,16 @@
         "nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI="
       ];
     };
+  };
+
+  # GC is pure background maintenance: keep it out of the way of interactive
+  # work. `nix-collect-garbage` on btrfs is metadata-heavy, so this is an I/O
+  # priority change as much as a CPU one.
+  systemd.services.nix-gc.serviceConfig = {
+    Nice = 19;
+    IOSchedulingClass = "idle";
+    CPUWeight = 20;
+    IOWeight = 20;
   };
 
   # Channel-based auto-upgrade: hosts do not have this flake checked out, so

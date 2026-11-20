@@ -122,6 +122,10 @@
       ];
     };
     local = {
+      # Disabled 2026-11-20: the repository below does not exist on this host
+      # and a stale lock from 2024-10-28 fails the pre-start on every boot.
+      # `initialize = true` would also try to create the missing repo.
+      timerConfig = null;
       initialize = true;
       #
       #user = "restic";
@@ -135,11 +139,6 @@
       ];
       # the name of your repository.
       repository = "/home/backup/backup/${name}";
-      timerConfig = {
-        # backup every 1d
-        OnCalendar = "daily";
-        Persistent = true;
-      };
 
       exclude = [
         "**/cs"
@@ -200,4 +199,10 @@
       ];
     };
   };
+
+  # The `local` backup above has no timer; also stop systemd from linking the
+  # unit so nothing starts it on boot. Re-enable both after restoring
+  # /home/backup/backup/clawfinger and clearing the stale lock
+  # (`restic-local unlock`).
+  systemd.services."restic-backups-local".enable = false;
 }

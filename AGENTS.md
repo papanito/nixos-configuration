@@ -112,6 +112,23 @@ When the user requests a durable behavior change, record it here or in the relev
 - `common/sops.nix` declares `sops.secrets.tailscale_auth_key` from `secrets/secrets.yaml` (encrypted to every host and both admins) and `common/tailscale.nix` sets it as `services.tailscale.authKeyFile`, so each host joins the tailnet on boot via `tailscaled-autoconnect` without manual `tailscale up`.
 - The key must stay reusable, non-ephemeral and pre-approved: a one-shot or ephemeral key makes the other hosts fail to join, and an ephemeral key deletes the node when it goes offline. Rotate it with `sops secrets/secrets.yaml` (the secret is wired to restart `tailscaled-autoconnect.service`), then redeploy; expired keys show up as `NeedsLogin` in `tailscale status`.
 
+### Background maintenance
+
+- `nix-gc` stays off the boot path and out of interactive work: `common/nix.nix`
+  sets `nix.gc.persistent = false` (a catch-up GC at boot took 2m35s and competed
+  with `restic` and session startup) and runs the unit with `Nice=19`,
+  `IOSchedulingClass=idle`, and `CPUWeight`/`IOWeight=20`. Do not re-enable
+  persistence or raise its priority.
+- `restic-backups-local` is disabled in `hosts/clawfinger/services/restic.nix`
+  (no timer, unit not linked): `/home/backup/backup/clawfinger` is absent and a
+  2024-10-28 stale lock fails the pre-start on every boot. Re-enable only after
+  restoring the repository and running `restic-local unlock`.
+- Watchman tuning is global: `profiles/pc/default.nix` writes `/etc/watchman.json`
+  (`hint_num_dirs`, `suppress_recrawl_warnings`). Watchman ignores
+  `~/.watchman.json`; per-root rules belong in `<root>/.watchmanconfig`, and a
+  `~/.watchmanconfig` would turn `$HOME` into a `watch-project` root — do not add
+  one.
+
 ### Core dumps
 
 - Never set `systemd.coredump.enable = false`: it makes nixpkgs fall back to `kernel.core_pattern = core`, so crashes dump uncapped `core.<pid>` files into whatever CWD the process had. `common/systemd.nix` keeps coredump enabled with capped external storage (`Storage=external`, `ProcessSizeMax=2G`, `MaxUse=5G`, `KeepFree=1G`), so dumps land in `/var/lib/systemd/coredump` and `coredumpctl` works.
