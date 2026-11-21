@@ -72,9 +72,10 @@ validate:
       done
 
 # Build all host closures locally. x86 and rpi4-a are separate jobs so they
-# run in parallel; panix.yml caps concurrency at 1, so each job builds its
-# hosts serially. The runner has two slots. Deploy jobs reuse these store
-# paths (the shared store keeps them; GC only deletes paths older than 30d).
+# run in parallel; within each job panix builds the machines in parallel too
+# (no concurrency cap since 2026-11-21). The runner has two slots. Deploy
+# jobs reuse these store paths (the shared store keeps them; GC only deletes
+# paths older than 30d).
 # This runs on merge requests and pushes to main, not on manual web runs:
 # the manual deploy jobs build only the hosts they actually deploy.
 .build:

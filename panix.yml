@@ -31,9 +31,9 @@ flags:
   tui:
     theme: panix
   runtime:
-    # Deploy/build one host at a time (parity with the old colmena `-p 1`):
-    # keeps store churn and target activation serial.
-    max_concurrency: 1
+    # Parallel deploys enabled 2026-11-21 (user preference; was
+    # `max_concurrency: 1`, the colmena-era `-p 1` parity). To go serial
+    # again, set `max_concurrency: 1` here — hosts then run one at a time.
     # The reachability probe opens a TCP connection and must read the first
     # SSH banner byte within this window. sshd banner latency on this fleet
     # can transiently reach several seconds (observed: 6s+ on envy17 under
