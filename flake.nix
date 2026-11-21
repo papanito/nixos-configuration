@@ -92,6 +92,12 @@
             # (glances is a system monitor in profiles/pc/default.nix); drop
             # glances or bump the name when nixpkgs fixes/renames it.
             "python3.13-python-jose-3.5.0"
+            # collabora-desktop (profiles/pc/office.nix) is built against
+            # libreoffice 25.04.9.2, which nixpkgs flags (CVE-2026-104692,
+            # 26.2 EOL note). The 2026-11-21 CI flake-lock update surfaced
+            # it; permit until collabora-desktop moves to a non-flagged
+            # libreoffice in nixpkgs.
+            "libreoffice-25.04.9.2-2"
           ];
         };
       });

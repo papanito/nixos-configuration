@@ -7,6 +7,14 @@
   sops-nix,
   ...
 }:
+let
+  # True when the sops module declares the principal secret in this eval.
+  # Guards against evals where `sops.secrets.<name>` is force-nulled; a
+  # declared (even stub) secret always gets a `.path`, so the ISO counts as
+  # wired and its fallback password comes from the ISO module itself.
+  sopsHasPassword =
+    (config.sops.secrets ? default_password) && (config.sops.secrets.default_password ? path);
+in
 {
   users.users.nixos = {
     isNormalUser = true;
@@ -20,19 +28,15 @@
     # sops is wired up. The file at /run/secrets/default_password is
     # sops-managed, so the principal follows sops rotation automatically.
     #
-    # Initial password: always `nixos` as a first-boot recovery key. The
-    # NixOS user module only consumes `initialPassword` when the principal
-    # source is missing or empty (file exists but has 0 bytes), so this
-    # doesn't conflict with the sops file once it decrypts — the principal
-    # just flips to the sops value on the next activation.
-    #
-    # IMPORTANT: guard BOTH the outer attribute and the inner `.path`. Any
-    # module that does `sops.secrets.<name> = lib.mkForce null` would
-    # otherwise crash eval at `null.path`.
-    hashedPasswordFile = lib.mkIf (
-      (config.sops.secrets ? default_password) && (config.sops.secrets.default_password ? path)
-    ) config.sops.secrets.default_password.path;
-    initialPassword = "nixos";
+    # The options are mutually exclusive (only one may be non-null, or the
+    # users module warns about ambiguous precedence on every eval):
+    # - sops wired (normal host evals): the sops-decrypted file is the principal.
+    # - sops unwired (live ISO evaluation): `initialPassword` is the fallback,
+    #   and the ISO module sets it explicitly anyway (see flake.nix custom-iso).
+    # initialHashedPassword stays null so nixpkgs never sets a placeholder
+    # hash that would compete with both.
+    hashedPasswordFile = lib.mkIf sopsHasPassword config.sops.secrets.default_password.path;
+    initialPassword = lib.mkIf (!sopsHasPassword) "nixos";
     # Prevent nixpkgs from setting a placeholder hash that would override
     # both `hashedPasswordFile` and `initialPassword`.
     initialHashedPassword = lib.mkForce null;

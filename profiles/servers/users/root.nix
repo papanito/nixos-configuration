@@ -1,15 +1,19 @@
 { lib, config, pkgs, sops-nix, ...}:
-{  # allow nix-copy to live system
+{
+  # allow nix-copy to live system
   users.users.root = {
     openssh.authorizedKeys.keys = lib.mkForce [ ];
-    # Principal (ongoing) password: read from the sops-decrypted file when
-    # sops is wired up. See profiles/servers/users/nixos.nix for the full
-    # rationale on the dual password model.
-    hashedPasswordFile = lib.mkIf
-      ((config.sops.secrets ? default_password) &&
-       (config.sops.secrets.default_password ? path))
+    # Principal password: sops-decrypted file when sops is wired, initial
+    # password otherwise — mutually exclusive (only one option non-null, or
+    # the users module warns about ambiguous precedence on every eval). The
+    # nix-clone of this rationale lives in profiles/servers/users/nixos.nix.
+    hashedPasswordFile = lib.mkIf ((config.sops.secrets ? default_password) &&
+      (config.sops.secrets.default_password ? path))
       config.sops.secrets.default_password.path;
-    initialPassword = "nixos";
+    initialPassword =
+      lib.mkIf (!((config.sops.secrets ? default_password) &&
+        (config.sops.secrets.default_password ? path)))
+        "nixos";
     # Prevent nixpkgs from setting a placeholder hash that would override
     # both `hashedPasswordFile` and `initialPassword`.
     initialHashedPassword = lib.mkForce null;
