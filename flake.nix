@@ -96,22 +96,27 @@
         };
       });
 
+      # --- HOST DECLARATIONS ---
+      # Deployment-neutral metadata only: `type` picks the module set
+      # (pc/server/rpi), `targetIP`/`interface` feed
+      # common/networking/static-ip.nix (hosts without a targetIP stay on
+      # DHCP). Remote deploys are NOT wired here — panix (panix.yml) deploys
+      # the plain installables `nixosConfigurations.<name>`; clawfinger is
+      # rebuilt locally with nixos-rebuild.
+      hosts = {
+        clawfinger = { type = "pc"; };
+        envy = { type = "server"; targetIP = "10.0.0.10"; interface = "enp0s20f0u5"; prefixLength = 16; };
+        envy17 = { type = "server"; targetIP = "10.0.0.12"; interface = "enp2s0f1"; prefixLength = 16; };
+        lenovo = { type = "server"; targetIP = "10.0.0.61"; interface = "enp1s0"; prefixLength = 24; };
+        rpi4-a = { type = "rpi"; system = "aarch64-linux"; targetIP = "10.0.0.11"; interface = "end0"; prefixLength = 24; };
+      };
+
       # --- HOST FACTORY ---
-      mkSystem = name: {
-          type,
-          rpiVersion ? "4",
-          system ? "x86_64-linux",
-          deployment ? null,
-          # Static IP config (consumed by ./common/networking/static-ip.nix).
-          # When targetIP is null, the host stays on DHCP.
-          targetIP ? null,
-          interface ? null,
-          defaultGateway ? "10.0.0.1",
-          prefixLength ? 24
-        }:
+      mkHost = name: meta:
         let
-          isRpi = type == "rpi";
-          # Use nixpkgs lib for convenience
+          system = meta.system or "x86_64-linux";
+          rpiVersion = meta.rpiVersion or "4";
+          isRpi = meta.type == "rpi";
           lib = nixpkgs.lib;
 
           # Define modules common to all, but keep RPi-specific
@@ -132,22 +137,22 @@
             })
             inputs.home-manager.nixosModules.home-manager
             # Set the target platform via the modern option. The legacy `system`
-            # arg passed to nixosSystem/nixosInstaller below is renamed to
+            # arg passed to nixosSystem below is renamed to
             # stdenv.hostPlatform.system and warns on every eval.
             { nixpkgs.hostPlatform = system; }
             ({ ... }: {
               imports =
-                lib.optionals (type == "pc") [
+                lib.optionals (meta.type == "pc") [
                     ./profiles/pc
                     inputs.dms.nixosModules.dank-material-shell
                   ]
-                ++ lib.optionals (type == "server") [
+                ++ lib.optionals (meta.type == "server") [
                     ./profiles/servers
                   ]
-                ++ lib.optionals (type == "cloud") [
+                ++ lib.optionals (meta.type == "cloud") [
                     (nixpkgs + "/nixos/modules/profiles/qemu-guest.nix")
                   ]
-                ++ lib.optionals (type == "rpi") [
+                ++ lib.optionals isRpi [
                   rpiShim
                 ];
             })
@@ -168,8 +173,9 @@
             ];
           };
 
-          specialArgs = {
-            inherit self inputs name isRpi nixosVersion rpiVersion pkgs-unstable type;
+      specialArgs = {
+            inherit self inputs name isRpi nixosVersion rpiVersion pkgs-unstable;
+            type = meta.type;
             # Pass the host database to all modules
             hosts = self.hosts;
             home-manager = inputs.home-manager;
@@ -178,12 +184,8 @@
             inherit nixos-raspberrypi;
           };
         in
-        {
-          inherit deployment moduleList specialArgs system type nixosVersion rpiVersion targetIP interface defaultGateway prefixLength;
-          pkgs = nixpkgsFor.${system};
-
-          nixosConfig = if isRpi
-            then nixos-raspberrypi.lib.nixosSystem {
+          if isRpi then
+            nixos-raspberrypi.lib.nixosSystem {
               # nixosSystem (not nixosInstaller) -- the installer variant adds
               # sd-image + raspberrypi-installer modules, which pull in the
               # image-builder closure (parted, dosfstools, etc). That's only
@@ -197,62 +199,22 @@
               pkgs = nixpkgsFor.${system};
               modules = moduleList;
             }
-            else nixpkgs.lib.nixosSystem {
+          else
+            nixpkgs.lib.nixosSystem {
               inherit specialArgs;
               pkgs = nixpkgsFor.${system};
               modules = moduleList;
             };
-        };
-      # Server factory: shared shape for wired server hosts.
-      # The interface name differs per machine (USB NIC vs onboard NIC), so
-      # callers override it instead of inheriting a single wrong default.
-      mkServer = name: ip: { interface ? "enp0s20f0u5", prefixLength ? 16 }:
-        mkSystem name {
-          type = "server";
-          targetIP = ip;
-          inherit interface prefixLength;
-          defaultGateway = "10.0.0.1";
-          deployment = {
-            targetHost = ip;
-            targetUser = "nixos";
-          };
-        };
 
     in
     {
-      # Helper to define our hosts in one place
-      hosts = {
-        clawfinger = mkSystem "clawfinger" {
-          type = "pc";
-        };
-        envy = mkServer "envy" "10.0.0.10" { };
-        envy17 = mkServer "envy17" "10.0.0.12" { interface = "enp2s0f1"; };
-        lenovo = mkServer "lenovo" "10.0.0.61" {
-          interface = "enp1s0";
-          prefixLength = 24;
-        };
-        rpi4-a = mkSystem "rpi4-a" {
-          type = "rpi";
-          system = "aarch64-linux";
-          targetIP = "10.0.0.11";
-          interface = "end0";
-          defaultGateway = "10.0.0.1";
-          prefixLength = 24;
-          deployment = {
-            targetHost = "10.0.0.11";
-            targetUser = "nixos";
-            # Build locally on clawfinger (x86_64 with binfmt aarch64 emulation).
-            # The deploy host fetches aarch64 substitutes from cache.nixos.org +
-            # nixos-raspberrypi.cachix.org; any cache miss builds under qemu
-            # (slower but works). Building on the Pi filled its SD card; building
-            # locally keeps all build artifacts on the deploy host's disk and
-            # only copies the final closure to the Pi.
-          };
-        };
-      };
+      # Host metadata (type, static-IP config); see the comment above.
+      inherit hosts;
 
-      # Standard NixOS Configurations
-      nixosConfigurations = builtins.mapAttrs (name: h: h.nixosConfig) self.hosts;
+      # Plain NixOS configurations. Deployment tooling (panix) consumes these
+      # installables directly — no hive/agent wiring lives in this flake.
+      nixosConfigurations = builtins.mapAttrs mkHost self.hosts;
+
       # --- TERRANIX INJECTION ---
       # This generates the terraform JSON configuration
       packages = forAllSystems (system: {
@@ -336,56 +298,5 @@
           nixpkgsFor = nixpkgsFor;
         };
       });
-
-      # Colmena Integration
-      colmena = {
-        meta = {
-          # Use your 26.05 channel as the foundational module lookup engine
-          nixpkgs = import nixpkgs { system = "x86_64-linux"; };
-
-          # Pass per-node pkgs to avoid _module.args.pkgs conflict
-          nodeNixpkgs = builtins.mapAttrs (name: h: h.pkgs) self.hosts;
-
-          # Pass specialArgs to Colmena nodes
-          nodeSpecialArgs = builtins.mapAttrs (name: h: h.specialArgs) self.hosts;
-        };
-      } // (builtins.mapAttrs (name: h: {
-         deployment = h.deployment;
-         imports = if h.type == "rpi" then [
-          ({ lib, ... }: {
-            # 1. We keep the disabledModules here
-            disabledModules = [ "system/activation/top-level.nix" ];
-
-            # 2. We define the schema (the 'slots')
-            options.system = {
-              build.toplevel = lib.mkOption { type = lib.types.unspecified; };
-              systemBuilderCommands = lib.mkOption { type = lib.types.unspecified; };
-              activatableSystemBuilderCommands = lib.mkOption { type = lib.types.unspecified; };
-              stateVersion = lib.mkOption { type = lib.types.str; default = nixosVersion; };
-            };
-
-            # 3. Everything else goes into 'config'
-            config = {
-              # This is the fix: _module.check belongs inside the config block
-              # when using the explicit options/config split.
-              _module.check = false;
-
-              # Inject the real derivation from your flake
-              system = {
-                build.toplevel = h.nixosConfig.config.system.build.toplevel;
-                systemBuilderCommands = h.nixosConfig.config.system.systemBuilderCommands;
-                activatableSystemBuilderCommands = h.nixosConfig.config.system.activatableSystemBuilderCommands;
-                # Dummies to satisfy the minimal evaluation requirements
-                stateVersion = nixosVersion;
-              };
-              boot.loader.grub.enable = lib.mkForce false;
-              fileSystems."/".device = lib.mkForce "/dev/null";
-
-              # Turn off docs to avoid further attribute-missing errors
-              documentation.enable = lib.mkForce false;
-            };
-          })
-        ] else h.moduleList;
-        }) (nixpkgs.lib.filterAttrs (name: h: h.deployment != null) self.hosts));
     };
 }

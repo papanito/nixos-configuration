@@ -1,11 +1,11 @@
 # Static IP wiring. Reads targetIP/interface/gateway from the hosts map passed
-# via specialArgs in flake.nix. Skips hosts that don't declare a targetIP (DHCP
-# fallback preserved). Handles both NetworkManager and systemd-networkd stacks.
+# via specialArgs in flake.nix. Hosts that declare no targetIP/interface stay
+# on DHCP. Handles both NetworkManager and systemd-networkd stacks.
 { lib, name, hosts, type, ... }:
 let
   host = hosts.${name} or null;
-  ip = if host == null then null else host.targetIP;
-  iface = if host == null then null else host.interface;
+  ip = if host == null then null else (host.targetIP or null);
+  iface = if host == null then null else (host.interface or null);
   gw = if host == null then "10.0.0.1" else (host.defaultGateway or "10.0.0.1");
   prefixLength = if host == null then 24 else (host.prefixLength or 24);
   isRpi = type == "rpi";

@@ -33,6 +33,13 @@ let
     $ELEVATOR rsync -rv "$SRC/" --update --delete --exclude result "$DEST"
   '';
 
+  # panix (github:mihakrumpestar/panix) replaces colmena for remote deploys.
+  # nixpkgs does not package panix, so the devShell wraps a `nix run` pinned to
+  # the same tag as .gitlab-ci.yml (variable `PANIX`) — bump both together.
+  panix = pkgs.writeShellScriptBin "panix" ''
+    exec ${pkgs.nix}/bin/nix run github:mihakrumpestar/panix/v0.12.0 -- "$@"
+  '';
+
   # Rebuild nixos with my config
   nixreb = pkgs.writeShellScriptBin "nixreb" ''
     set -u
@@ -74,8 +81,8 @@ pkgs.mkShell {
   nativeBuildInputs = [
     nixreb
     nixsync
+    panix
     pkgs.terraform
-    pkgs.colmena
     pkgs.hcloud
     pkgs.zsh
     pkgs.terranix
@@ -92,8 +99,8 @@ pkgs.mkShell {
       echo "--- 2. Synchronizing Cloud State (TF Cloud) ---"
       terraform apply
 
-      echo "--- 3. Deploying NixOS via Colmena ---"
-      colmena apply
+      echo "--- 3. Deploying NixOS via Panix ---"
+      nix run github:mihakrumpestar/panix/v0.12.0 -- deploy -t x86,rpi4
     '
   '';
 }

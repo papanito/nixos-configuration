@@ -78,7 +78,6 @@
     # The shell executor runs jobs through a login shell, which resets PATH
     # to /run/current-system/sw/bin. These must therefore be in the system
     # profile, not only in services.gitlab-runner.extraPackages.
-    colmena
     curl
     git
     jq
@@ -130,10 +129,11 @@
     settings.concurrent = 4;
 
     # Packages placed on the PATH of shell-executor jobs. The module already
-    # provides bash/coreutils; Nix, Git, SSH and Colmena are needed by the
-    # nixos-configuration pipeline.
+    # provides bash/coreutils; Nix, Git and SSH are needed by the
+    # nixos-configuration pipeline. The deploy tool (panix) is not packaged
+    # here — jobs run it through `nix run github:mihakrumpestar/panix/v0.12.0`
+    # (pinned by the PANIX variable in .gitlab-ci.yml).
     extraPackages = with pkgs; [
-      colmena
       curl
       git
       nix
@@ -174,7 +174,7 @@
         };
       };
 
-      # Shell executor for the nixos-configuration flake update + Colmena
+      # Shell executor for the nixos-configuration flake update + Panix
       # deploy pipeline. Runs directly on this host, so it shares the local
       # Nix store (incremental builds, no per-job closure downloads) and can
       # reach the other homelab hosts over SSH.

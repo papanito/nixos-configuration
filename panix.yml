@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mihakrumpestar/panix/main/gen/panix-schema.yaml
+
+# Panix fleet — replaces the Colmena hive (removed from flake.nix).
+#
+# Panix deploys the plain installables `nixosConfigurations.<host>` from this
+# flake; no flake-side deployment wiring is needed. Run from a checkout:
+#
+#   nix run github:mihakrumpestar/panix/v0.12.0 -- deploy -t <host|tag>
+#
+# Preview without touching anything:
+#
+#   nix run github:mihakrumpestar/panix/v0.12.0 -- deploy --dry-run-with-inspect
+#
+# Machine names here match the flake installables; each machine SSHes as the
+# `nixos` user (key authorized in profiles/servers/users/nixos.nix; CI uses
+# the ci-deploy key from the NIXOS_SSH_KEY_FILE variable). Activation commands
+# elevate with sudo (wheelNeedsPassword = false in
+# profiles/servers/users/default.nix). Secrets are NOT managed here — sops-nix
+# decrypts on the target during activation.
+#
+# clawfinger is NOT in the fleet: it is the local workstation and is rebuilt
+# with `nixos-rebuild switch --flake .#clawfinger` (run0, no sshd needed).
+#
+# Tag groups: x86 = envy,lenovo,envy17 (runner host envy17 last in CI);
+# rpi4 = rpi4-a (cross-built locally via binfmt on clawfinger/envy17).
+
+flags:
+  # Explicit because `panix eval` (schema validation) in panix 0.12.0 does
+  # not apply the CLI default "panix" and fails with
+  # "theme name must not be empty"; harmless for build/deploy.
+  tui:
+    theme: panix
+  runtime:
+    # Deploy/build one host at a time (parity with the old colmena `-p 1`):
+    # keeps store churn and target activation serial.
+    max_concurrency: 1
+
+fleet:
+  flakes:
+    home:
+      installables:
+        nixosConfigurations:
+          envy:
+            machines:
+              envy:
+                ssh: { hostname: 10.0.0.10, username: nixos }
+                tags: [x86]
+
+          envy17:
+            machines:
+              envy17:
+                ssh: { hostname: 10.0.0.12, username: nixos }
+                tags: [x86]
+
+          lenovo:
+            machines:
+              lenovo:
+                ssh: { hostname: 10.0.0.61, username: nixos }
+                tags: [x86]
+
+          rpi4-a:
+            machines:
+              rpi4-a:
+                ssh: { hostname: 10.0.0.11, username: nixos }
+                tags: [rpi4]

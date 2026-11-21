@@ -1,9 +1,9 @@
 ---
-# Flake update + Colmena deployment pipeline.
+# Flake update + Panix deployment pipeline.
 #
 # Runs on the project-scoped shell runner on envy17 (tag: nixos-deploy).
 # The shell executor shares envy17's /nix store, so builds are incremental
-# and Colmena can build aarch64 closures for rpi4-a locally via binfmt.
+# and the aarch64 closures for rpi4-a are built locally via binfmt.
 #
 # Required project CI/CD variables (protected):
 #   CI_PUSH_TOKEN        project access token with api + write_repository
@@ -33,6 +33,9 @@ default:
 
 variables:
   GIT_DEPTH: "0"
+  # Deploy tool: panix (github:mihakrumpestar/panix), pinned by tag. Bump
+  # together with the pin in shells/default.nix and the README commands.
+  PANIX: github:mihakrumpestar/panix/v0.12.0
   NIX_CONFIG: |
     experimental-features = nix-command flakes
     accept-flake-config = true
@@ -48,7 +51,6 @@ workflow:
 .nix:
   before_script:
     - nix --version
-    - colmena --version
 
 # Evaluate every host's top-level derivation without building it. Catches
 # option/type errors and broken input updates before anything is deployed.
@@ -70,8 +72,9 @@ validate:
       done
 
 # Build all host closures locally. x86 and rpi4-a are separate jobs so they
-# run in parallel; each job builds its hosts serially (-p 1). The runner has
-# two slots. Deploy jobs reuse these store paths.
+# run in parallel; panix.yml caps concurrency at 1, so each job builds its
+# hosts serially. The runner has two slots. Deploy jobs reuse these store
+# paths (the shared store keeps them; GC only deletes paths older than 30d).
 # This runs on merge requests and pushes to main, not on manual web runs:
 # the manual deploy jobs build only the hosts they actually deploy.
 .build:
@@ -85,12 +88,14 @@ validate:
 build:x86:
   extends: .build
   script:
-    - colmena build --impure --on envy,lenovo,envy17 -p 1
+    - nix run "$PANIX" -- --version
+    - nix run "$PANIX" -- build -t x86 --output-mode console --require-all-success
 
 build:rpi4:
   extends: .build
   script:
-    - colmena build --impure --on rpi4-a
+    - nix run "$PANIX" -- --version
+    - nix run "$PANIX" -- build -t rpi4 --output-mode console --require-all-success
 
 # Schedule (Mon/Wed/Sat 03:00 Europe/Zurich, cron `0 3 * * */3`): update
 # flake.lock, push chore/update-flake-lock, open or refresh its merge request,
@@ -190,6 +195,10 @@ update-flake-lock:
 # the x86 job so its activation cannot take the runner down before the other
 # x86 hosts are updated. stopIfChanged/restartIfChanged are disabled for
 # gitlab-runner, so a nixpkgs bump does not kill the job mid-switch.
+#
+# Each panix invocation deploys a single host. Builds reuse the closures from
+# the build stage (same store paths); on a manual web run the build happens
+# inside the deploy job itself.
 .deploy:
   stage: deploy
   extends: .nix
@@ -199,13 +208,13 @@ update-flake-lock:
     name: homelab
   before_script:
     - nix --version
-    - colmena --version
+    - nix run "$PANIX" -- --version
     - install -m 700 -d "$HOME/.ssh"
     - install -m 600 "$NIXOS_SSH_KEY_FILE" "$HOME/.ssh/id_ed25519"
   after_script:
     - rm -f "$HOME/.ssh/id_ed25519"
 
-# Non-Raspberry-Pi hosts: envy, lenovo, and the runner host envy17 last.
+# Non-Raspberry-Pi hosts: envy and lenovo first, the runner host envy17 last.
 # Automatic on main; manual on a web pipeline (run only this to skip rpi4-a).
 deploy:x86:
   extends: .deploy
@@ -219,11 +228,14 @@ deploy:x86:
       cleanup() { rm -f "$HOME/.ssh/id_ed25519"; }
       trap cleanup EXIT
 
-      colmena apply --impure --on envy,lenovo -p 1
-      colmena apply --impure --on envy17
+      nix run "$PANIX" -- deploy -t envy --output-mode console --require-all-success
+      nix run "$PANIX" -- deploy -t lenovo --output-mode console --require-all-success
+      nix run "$PANIX" -- deploy -t envy17 --output-mode console --require-all-success
 
 # Raspberry Pi host. Separate job so it can be skipped independently.
 # resource_group + runner concurrent=1 ensure it never overlaps deploy:x86.
+# rpi4-a is cross-built locally (binfmt/qemu on this runner host); panix
+# builds locally and copies the closure to the Pi, exactly like colmena did.
 deploy:rpi4:
   extends: .deploy
   rules:
@@ -236,4 +248,4 @@ deploy:rpi4:
       cleanup() { rm -f "$HOME/.ssh/id_ed25519"; }
       trap cleanup EXIT
 
-      colmena apply --impure --on rpi4-a
+      nix run "$PANIX" -- deploy -t rpi4 --output-mode console --require-all-success
