@@ -104,12 +104,15 @@ build:rpi4:
 # deploys: the merge push runs the normal `main` pipeline (validate + build +
 # deploy). Nothing deploys from the schedule itself, so a broken flake update
 # never reaches the hosts.
+# The CI_PIPELINE_NAME filter keeps other scheduled pipelines (nixos-cleanup)
+# from triggering the flake update; the cleanup job filters the same way in
+# reverse (see below).
 update-flake-lock:
   stage: update
   extends: .nix
   timeout: 1h
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_PIPELINE_NAME != "nixos-cleanup"'
   script:
     - |
       set -eu
@@ -191,6 +194,55 @@ update-flake-lock:
         "${state}" "${changed}" "${mr_url}" "${CI_PROJECT_URL}" "${CI_PIPELINE_ID}")
 
       notify "${message}"
+
+# Weekly nix hygiene for the runner host (created in GitLab as the schedule
+# `nixos-cleanup`, once per week). Two things the host's own daily GC never
+# does: prune envy17's SYSTEM generations to the last 4 (nix-gc only ages
+# them out after 30 days) and a store-wide GC right after that — the runner
+# store grows constantly with CI closures, which are unrooted between
+# pipelines.
+#
+# Pruning needs root and the shell jobs run as gitlab-runner, so the job
+# sshs to itself as the `nixos` user (CI key, same trust as the deploys) and
+# elevates with passwordless sudo. resource_group serialization means it
+# cannot overlap a deploy; the nix-process guard also skips the GC when a
+# build/switch is in flight on the host.
+cleanup:
+  stage: validate
+  extends: .nix
+  resource_group: nixos-deploy
+  timeout: 1h
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_PIPELINE_NAME == "nixos-cleanup"'
+  before_script:
+    - install -m 700 -d "$HOME/.ssh"
+    - install -m 600 "$NIXOS_SSH_KEY_FILE" "$HOME/.ssh/id_ed25519"
+  after_script:
+    - rm -f "$HOME/.ssh/id_ed25519"
+  script:
+    - |
+      set -eu
+      cleanup_key() { rm -f "$HOME/.ssh/id_ed25519"; }
+      trap cleanup_key EXIT
+
+      ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new nixos@10.0.0.12 'bash -s' <<'CLEANUP'
+        set -eu
+        if [ "$(pgrep -fc 'nix build|nix copy|switch-to-configuration' || true)" -gt 0 ]; then
+          echo "nix activity in flight on the host; skipping GC this run"
+          exit 0
+        fi
+        ids=$(sudo nix-env -p /nix/var/nix/profiles/system --list-generations 2>/dev/null \
+              | grep -E '^[[:space:]]*[0-9]+' | awk '{print $1}')
+        total=$(echo $ids | wc -w)
+        old=$(echo "$ids" | tr ' ' '\n' | head -n -4 | tr '\n' ' ')
+        echo "envy17 system generations before: ${total} (current: $(readlink /nix/var/nix/profiles/system | grep -oE '[0-9]+$'))"
+        if [ -n "${old}" ]; then
+          echo "deleting old generations: ${old}"
+          sudo nix-env -p /nix/var/nix/profiles/system --delete-generations ${old}
+        fi
+        sudo nix-collect-garbage | tail -1 || true
+        echo "after: $(df -h /nix | tail -1 | awk '{print $3" used, "$4" free"}')"
+      CLEANUP
 
 # Deploy after a merge/push to main. The runner host (envy17) goes last in
 # the x86 job so its activation cannot take the runner down before the other
