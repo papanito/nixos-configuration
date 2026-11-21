@@ -147,6 +147,7 @@ let
     (rule { name = "allow-always-bin-opencode2-wrapped"; type = "regexp"; data = "/nix/store/.*/bin/.opencode2-wrapped"; })
     (rule { name = "allow-always-bin-openssl"; type = "regexp"; data = "/nix/store/.*/bin/openssl"; })
     (rule { name = "allow-always-bin-packer"; type = "regexp"; data = "/nix/store/.*/bin/packer"; })
+    (rule { name = "allow-always-bin-panix"; type = "regexp"; data = "/nix/store/.*/bin/panix"; })
     (rule { name = "allow-always-bin-passt-avx2"; type = "regexp"; data = "/nix/store/.*/bin/passt.avx2"; })
     (rule { name = "allow-always-bin-podman-wrapped"; type = "regexp"; data = "/nix/store/.*/bin/.podman-wrapped"; })
     (rule { name = "allow-always-bin-python3-12"; type = "regexp"; data = "/nix/store/.*/bin/python3.12"; })

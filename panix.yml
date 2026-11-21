@@ -34,6 +34,13 @@ flags:
     # Deploy/build one host at a time (parity with the old colmena `-p 1`):
     # keeps store churn and target activation serial.
     max_concurrency: 1
+    # The reachability probe opens a TCP connection and must read the first
+    # SSH banner byte within this window. sshd banner latency on this fleet
+    # can transiently reach several seconds (observed: 6s+ on envy17 under
+    # connection pressure; normal is ~50ms), so the 2s default marks healthy
+    # hosts as "unreachable". 10s keeps the probe tolerant without slowing
+    # real failures down meaningfully.
+    ssh_reachability_timeout: 10s
 
 fleet:
   flakes:

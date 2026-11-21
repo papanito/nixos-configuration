@@ -48,6 +48,12 @@ Local workstation host (Tuxedo laptop, x86_64, GNOME/Wayland on Intel iGPU, libv
   now outrank the stray GUI denies for opencode2 and orca-ide. The security denies
   (adb, openssl, python3.14, uv, qoder runtime-info) are untouched — no declared allow
   matches those paths.
+- `allow-always-bin-panix` covers panix's own reachability probe: the probe is a Go
+  TCP dial inside the panix process, NOT the `ssh` child processes it spawns (those
+  match the `ssh` rules). Without it every panix probe/deploy from clawfinger hangs
+  until timeout and reports "regular SSH is unreachable". `nix`, `ssh`,
+  `gitlab-runner` already have rules, so this one rule unlocks the whole panix
+  deploy pipeline from this host.
 - Process rules use `type = "regexp"` (`/nix/store/.*/<binary>`): `simple` compares
   with exact `EqualFold`, so a hash-pinned path would silently stop matching on the
   next upgrade. This was the failure mode of several old GUI rules (a few carried
