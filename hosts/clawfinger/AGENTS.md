@@ -14,6 +14,7 @@ Local workstation host (Tuxedo laptop, x86_64, GNOME/Wayland on Intel iGPU, libv
 ### Deployment
 
 - Deployed LOCALLY, not via panix: clawfinger is the panix control host for the remote fleet and is not its own machine entry in `panix.yml` (panix would try to reach it via SSH).
+- Manual panix/ssh from clawfinger needs the **keyguard SSH agent running**: `SSH_AUTH_SOCK=/run/user/1000/keyguard-ssh-agent.sock` must exist, and `ssh-add -l` must list the key behind `~/.ssh/nixos@homelab.pub` (fingerprint `SHA256:Qdpn8mHcM4R9Ml+9VK+SgTKal/63qZB/gpaL86ZYN6k`, authorized in `profiles/servers/users/nixos.nix`). The `.pub` file is used with the 1Password-style agent-match pattern, so a dead agent makes ssh print a misleading `Load key "…pub": invalid format`. No on-disk homelab key is a fallback (`id_ssh_nixos@homelab.ed25519` = fingerprint `cfy+…` is NOT authorized).
 - Deploy from the repo root with:
   ```sh
   run0 nixos-rebuild switch --flake .#clawfinger
