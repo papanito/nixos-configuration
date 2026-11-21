@@ -2,11 +2,11 @@
 
 ## Purpose
 
-Server host running the household document pipeline: paperless-ngx (`paperless-ngx.nix`), its consume-area fileserver (`fileserver.nix`, rsync target for clawfinger), and the colmena/CI-deployed NixOS system itself.
+Server host running the household document pipeline: paperless-ngx (`paperless-ngx.nix`), its consume-area fileserver (`fileserver.nix`, rsync target for clawfinger), and the panix/CI-deployed NixOS system itself.
 
 ## Ownership
 
-- Deployed with Colmena from the deploy host: `nix develop --command colmena apply --impure --on lenovo` (see root AGENTS.md deployment rules). Merges to `main` deploy it via the `deploy:x86` CI job.
+- Deployed with panix from the deploy host: `nix develop --command panix deploy -t lenovo` (fleet in `panix.yml`; see root AGENTS.md deployment rules). Merges to `main` deploy it via the `deploy:x86` CI job.
 - `paperless-ngx.nix` owns the paperless service account, AI settings, and the sops secret/templates for the AI key. `fileserver.nix` owns only the consume-area rsync service.
 - The AI API key lives in this host's own sops file: `sops hosts/lenovo/secrets.yaml` (creation rule in the repo root `.sops.yaml`; key `paperless_ai_api_key`, encrypted to both admins + `server_lenovo`). It ships with an empty placeholder value — set the real key before relying on AI.
 - The 3.x paperless package comes from `pkgs-unstable.paperless-ngx`; contract details (version coupling, `PAPERLESS_ENABLE_NLTK = false`, one-way migrations, sops key) are documented in the root AGENTS.md *Package pins* section — keep the two in sync.

@@ -2,11 +2,11 @@
 
 ## Purpose
 
-Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners used by CI, including the shell runner for the `nixos-configuration` flake-update/Colmena pipeline, and the hermes-agent chat service (Google Chat bot via NousResearch/hermes-agent).
+Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners used by CI, including the shell runner for the `nixos-configuration` flake-update/Panix pipeline, and the hermes-agent chat service (Google Chat bot via NousResearch/hermes-agent).
 
 ## Ownership
 
-- Host entry: `flake.nix` → `hosts.envy17 = mkServer "envy17" "10.0.0.12"`.
+- Host entry: `flake.nix` → `hosts.envy17 = { type = "server"; targetIP = "10.0.0.12"; interface = "enp2s0f1"; prefixLength = 16; }` (deployment-neutral metadata; the SSH target lives in `panix.yml`).
 - Runner configuration: `hosts/envy17/gitlab-runner.nix`.
 - Runner auth tokens: `hosts/envy17/secrets.yaml` (`gitlab_runner_token`, `gitlab_runner_nixos_token`).
 - Pipeline definition: `.gitlab-ci.yml` at the repository root.
@@ -21,7 +21,7 @@ Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners use
   - `local-builder` — Docker executor, tag `homelab`.
   - `nixos-deploy` — shell executor, tag `nixos-deploy`; used by `.gitlab-ci.yml`. Created with `access_level=not_protected`, `run_untagged=false`, `locked=true`.
 - Shell jobs run as `gitlab-runner` (HOME `/var/lib/gitlab-runner`) inside the service's mount namespace, share envy17's `/nix` store, and use the host `nix-daemon`.
-- `services.gitlab-runner.extraPackages` provides `nix`, `colmena`, `git`, and `openssh` on the shell-job PATH. Add tools there, not only to `environment.systemPackages`.
+- `services.gitlab-runner.extraPackages` provides `nix`, `git`, and `openssh` on the shell-job PATH; the deploy tool (panix) is fetched per job via `nix run` (pinned tag in `.gitlab-ci.yml`). Add other tools there, not only to `environment.systemPackages`.
 - `boot.binfmt.emulatedSystems = [ "aarch64-linux" "armv7l-linux" ]` lets envy17 cross-build the rpi4-a closure. Do not remove it without replacing the rpi4-a CI strategy.
 - `systemd.services.gitlab-runner` sets `restartIfChanged`, `stopIfChanged` **and `reloadIfChanged` (mkForce false)** so deploying envy17 from a job running on envy17 cannot restart or re-render the runner config mid-pipeline. The module's `reloadIfChanged=true` must not be re-added: the unit renderer makes X-ReloadIfChanged and X-RestartIfChanged exclusive, so the switch would take the reload/restart path and touch the runner anyway (pipeline #26, 2026-11-17). Consequence: after changing the runner unit (packages, PATH, executor, service list), restart it manually:
   ```sh
@@ -30,14 +30,14 @@ Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners use
 
 ### CI credentials
 
-- `NIXOS_SSH_KEY_FILE` (protected, file variable) holds the private key for `ci-deploy@nixos-configuration`; its public key is authorized in `profiles/servers/users/nixos.nix`. Rotated twice, 2026-11-18 (RSA key printed into a job trace) and 2026-11-19 (ed25519 key dumped into the aborted validate trace, job 18155452345). Know the mechanism: a file variable's contents are written during job setup, and a job canceled mid-setup prints that setup into its trace — so a leak repeats whenever jobs get canceled on this runner. Each rotation also has a chicken-and-egg window: no CI deploy can authenticate until a manual colmena deploy from clawfinger (over the keyguard-held `nixos@homelab` keys) has pushed the new `authorized_keys` to the hosts.
+- `NIXOS_SSH_KEY_FILE` (protected, file variable) holds the private key for `ci-deploy@nixos-configuration`; its public key is authorized in `profiles/servers/users/nixos.nix`. Rotated twice, 2026-11-18 (RSA key printed into a job trace) and 2026-11-19 (ed25519 key dumped into the aborted validate trace, job 18155452345). Know the mechanism: a file variable's contents are written during job setup, and a job canceled mid-setup prints that setup into its trace — so a leak repeats whenever jobs get canceled on this runner. Each rotation also has a chicken-and-egg window: no CI deploy can authenticate until a manual deploy from clawfinger (over the keyguard-held `nixos@homelab` keys) has pushed the new `authorized_keys` to the hosts.
 - `CI_PUSH_TOKEN` (protected, masked) is the project access token `nixos-ci-push-api` with `api` + `write_repository`, used by the scheduled job to push `chore/update-flake-lock` and create/update its MR through the API.
 - `GOOGLE_CHAT_WEBHOOK` (protected) is the Google Chat space webhook the scheduled job posts the MR notice to. GitLab rejects masking values with a query string, so it stays unmasked; the job only passes it to `curl`. Optional: when unset the job logs a warning and skips the notification.
 - The shell runner must stay at `access_level=not_protected` so merge-request pipelines can run validation. Do not execute fork pipelines: `ci_allow_fork_pipelines_to_run_in_parent_project` must remain `false`.
 
 ### Deployment
 
-- Bootstrap/manual deploy from clawfinger: `nix develop --command colmena apply --impure --on envy17` (the flake pins Colmena 0.4; the 0.5 hive schema is not compatible).
+- Bootstrap/manual deploy from clawfinger: `nix develop --command panix deploy -t envy17` (fleet in `panix.yml`; the CI runs `panix deploy -t envy17` as the final `deploy:x86` step).
 - The pipeline deploys envy17 last, after `envy,lenovo` and `rpi4-a`.
 
 ### hermes-agent

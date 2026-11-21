@@ -11,28 +11,36 @@ nix-shell -p sops --run "sops secrets/secrets.yaml"
 nix-shell -p spos --run 'sops updatekeys secrets/secrets.yaml'
 ```
 
-## Deployment with Colmena
+## Deployment with Panix
 
-Hosts are declared once in `flake.nix` (`self.hosts`) and the Colmena hive is derived from that list: every host carrying a `deployment` attribute becomes a node, so a new machine is added in one place and appears in the hive automatically.
+Remote hosts are deployed with [panix](https://github.com/mihakrumpestar/panix) (`panix.yml` in the repo root). Panix deploys the plain flake installables `nixosConfigurations.<host>` — there is no hive or deployment wiring in `flake.nix` anymore: the `hosts` map there holds only module/static-IP metadata.
 
-- **Remote hosts** are Colmena-managed: `envy` (10.0.0.10), `envy17` (10.0.0.12), `lenovo` (10.0.0.61), `rpi4-a` (10.0.0.11). Each node deploys as `nixos@<targetHost>`.
-- **Schema:** the hive uses Colmena **0.4**; the devShell pins that version. A Colmena 0.5 binary expects a `colmenaHive`/`v0.5` schema and rejects this hive.
-- **clawfinger** is the local workstation and is *not* in the hive (no `deployment` attribute, no sshd reachable by Colmena), so it is filtered out. Deploy it locally with `run0 nixos-rebuild switch --flake .#clawfinger`.
-- **rpi4-a** is `aarch64-linux` and is cross-built on the deploy host — binfmt/qemu emulation is enabled on clawfinger and envy17. `deployment.buildOnTarget` is deliberately unset, so builds stay on the deploy host's disk and only the final closure is copied to the Pi.
+- **Remote hosts** are panix-managed: `envy` (10.0.0.10), `envy17` (10.0.0.12), `lenovo` (10.0.0.61), `rpi4-a` (10.0.0.11). Every machine deploys as `nixos@<ip>` (passwordless sudo from `profiles/servers/users/default.nix`). Panix is pinned to `v0.12.0` in `.gitlab-ci.yml` and the devShell shim.
+- **Builds** run locally on the control host and are copied to the target (`build_mode: local`, panix default). That keeps the rpi4-a aarch64 cross-build on the deploy host's disk (binfmt/qemu on clawfinger and envy17), exactly like before.
+- **clawfinger** is the local workstation and is *not* in the fleet (no SSH access needed to itself). Rebuild it locally with `run0 nixos-rebuild switch --flake .#clawfinger` (the `nixreb` devShell script).
+- **Secrets** stay out of scope for panix: sops-nix decrypts on the targets during activation.
 
 ```sh
-# x86 hosts first, runner host last; -p 1 keeps builds serial
-nix develop --command colmena apply --impure --on envy,lenovo -p 1
-nix develop --command colmena apply --impure --on envy17
+# everything: tags x86 (envy, lenovo, envy17) + rpi4 (rpi4-a)
+nix develop --command panix deploy -t x86,rpi4
 
-# Raspberry Pi (cross-built via binfmt)
-nix develop --command colmena apply --impure --on rpi4-a
+# x86 hosts individually; keep the GitLab runner host envy17 last
+nix develop --command panix deploy -t envy
+nix develop --command panix deploy -t lenovo
+nix develop --command panix deploy -t envy17
 
-# Everything at once, including the Pi
-nix develop --command colmena apply --impure --on envy,envy17,lenovo,rpi4-a
+# Raspberry Pi (cross-built locally via binfmt)
+nix develop --command panix deploy -t rpi4
 ```
 
-`nix develop --command colmena build --impure --on <hosts>` builds without activating — useful to pre-seed the store before a deploy window.
+`--output-mode console --require-all-success` are good flags for scripted runs (the CI sets both). Useful non-deploy commands:
+
+```sh
+nix develop --command panix build -t x86            # build only, no SSH to targets
+nix run github:mihakrumpestar/panix/v0.12.0 -- deploy -t envy17 --activation-mode test  # trial activation
+nix run github:mihakrumpestar/panix/v0.12.0 -- rollback -t envy17                        # back to the previous generation
+nix run github:mihakrumpestar/panix/v0.12.0 -- deploy --dry-run-with-inspect             # preview with real machine state
+```
 
 ## Provisioning a new host (manual reference)
 
@@ -51,10 +59,10 @@ nix develop --command colmena apply --impure --on envy,envy17,lenovo,rpi4-a
    nixos@10.0.0.250
    ```
 
-1. Install/Update system using [colmena](https://github.com/zhaofengli/colmena)
+1. Deploy the system with [panix](https://github.com/mihakrumpestar/panix)
 
    ```shell
-   nix develop --command colmena apply --on lenovo,envy
+   nix develop --command panix deploy -t envy17,lenovo
    ```
 
 1. Add host key to `.sops.yaml` - we use age and the key can be found in the error message
@@ -87,9 +95,9 @@ NIX_SSHOPTS="-i /home/papanito/.ssh/id_ssh_admin@envy.ed25519"
 
 ## CI pipeline (the normal deploy path)
 
-Deploying by hand is the exception: merges to `main` go through GitLab CI, which validates, builds and then applies Colmena to every host. The manual commands above stay the escape hatch for provisioning, runner changes and recovery.
+Deploying by hand is the exception: merges to `main` go through GitLab CI, which validates, builds and then deploys every host with panix. The manual commands above stay the escape hatch for provisioning, runner changes and recovery.
 
-The repository uses GitLab CI (`.gitlab-ci.yml`) with a project-scoped **shell executor** runner on `envy17` (tag `nixos-deploy`). The shell executor shares envy17's Nix store, so builds are incremental and Colmena can cross-build `rpi4-a` locally via binfmt (`extra-platforms = aarch64-linux armv7l-linux`).
+The repository uses GitLab CI (`.gitlab-ci.yml`) with a project-scoped **shell executor** runner on `envy17` (tag `nixos-deploy`). The shell executor shares envy17's Nix store, so builds are incremental and the rpi4-a closure is cross-built locally via binfmt (`extra-platforms = aarch64-linux armv7l-linux`). CI runs panix through `nix run` with the tag pinned in the `PANIX` variable; the tag must be bumped together with the pin in `shells/default.nix`.
 
 Pipeline behavior:
 
@@ -112,7 +120,7 @@ One-time bootstrap after changing runner config or the CI key:
 
 ```sh
 # From clawfinger, using your personal key (already authorized)
-nix develop --command colmena apply --impure --on envy,envy17,lenovo,rpi4-a
+nix develop --command panix deploy -t x86,rpi4
 
 # restartIfChanged/stopIfChanged are disabled for the runner, so apply the
 # new unit once manually:

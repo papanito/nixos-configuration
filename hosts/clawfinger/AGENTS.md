@@ -6,14 +6,14 @@ Local workstation host (Tuxedo laptop, x86_64, GNOME/Wayland on Intel iGPU, libv
 
 ## Ownership
 
-- Host entry: `flake.nix` → `hosts.clawfinger = mkSystem "clawfinger" { type = "pc"; }` (no `deployment` attr).
+- Host entry: `flake.nix` → `hosts.clawfinger = { type = "pc"; }` (deployment-neutral metadata; not in the panix fleet in `panix.yml`).
 - Local modules in this directory; shared modules under `common/` and `modules/`.
 
 ## Local Contracts
 
 ### Deployment
 
-- Deployed LOCALLY, not via Colmena: no sshd reachable by colmena and no `deployment` attr in `flake.nix`, so colmena filters it out of the hive (`colmena apply --on clawfinger` selects 0 hosts — expected).
+- Deployed LOCALLY, not via panix: clawfinger is the panix control host for the remote fleet and is not its own machine entry in `panix.yml` (panix would try to reach it via SSH).
 - Deploy from the repo root with:
   ```sh
   run0 nixos-rebuild switch --flake .#clawfinger
