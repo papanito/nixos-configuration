@@ -89,6 +89,12 @@ pkgs.mkShell {
   ];
   shellHook = ''
     echo "NixOS Cloud Expert Shell Loaded"
+    # Interactive use drops into the user's zsh (zinit etc.); scripted use is
+    # unaffected: `nix develop --command X` runs X directly without the hook.
+    if [[ $- == *i* ]]; then
+      exec zsh
+    fi
+    # bash-only fallbacks (surfaced only when the zsh handover is skipped)
     alias fu="nix flake update && git add flake.lock && git commit -m'Update flake'"
     alias deploy-hetzner='
       set -e
