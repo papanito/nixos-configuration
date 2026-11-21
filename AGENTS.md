@@ -124,7 +124,7 @@ When the user requests a durable behavior change, record it here or in the relev
   with `restic` and session startup) and runs the unit with `Nice=19`,
   `IOSchedulingClass=idle`, and `CPUWeight`/`IOWeight=20`. Do not re-enable
   persistence or raise its priority.
-- `nix-user-cleanup` (clawfinger-only, `hosts/clawfinger/nix-cleanup.nix`): weekly (Sun 04:00) system service running as `papanito` that prunes the **user profile** (`~/.local/state/nix/profiles/profile`, i.e. home-manager) to the last 4 generations and then GCs. The host-side `nix-gc` never touches the user profile. Do not set `Persistent = true`: boot catch-up maintenance is deliberately avoided on this laptop (see nix-gc above). The CI `nixos-cleanup` schedule does the same for envy17's system profile.
+- `nix-system-cleanup` (clawfinger-only, `hosts/clawfinger/nix-cleanup.nix`): weekly (Sun 04:00) **root** service that prunes the **system profile** to the last 4 generations and then runs a store-wide GC — the host-side `nix-gc` only ages paths out after 30 days and never prunes generations. Do not set `Persistent = true`: boot catch-up maintenance is deliberately avoided on this laptop (see nix-gc above). The CI `nixos-cleanup` schedule does the equivalent for envy17's system profile. The **user profile** (~/.local/state/nix/profiles/profile, home-manager) has no automated pruning; prune it manually when wanted.
 - `restic-backups-local` is disabled in `hosts/clawfinger/services/restic.nix`
   (no timer, unit not linked): `/home/backup/backup/clawfinger` is absent and a
   2024-10-28 stale lock fails the pre-start on every boot. Re-enable only after
