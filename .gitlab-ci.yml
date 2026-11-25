@@ -79,13 +79,12 @@ validate:
         nix eval --raw ".#nixosConfigurations.${host}.config.system.build.toplevel.drvPath" >/dev/null
       done
 
-# Build all host closures locally. x86 and rpi4-a are separate jobs so they
-# run in parallel; within each job panix builds the machines in parallel too
-# (no concurrency cap since 2026-11-21). The runner has two slots. Deploy
-# jobs reuse these store paths (the shared store keeps them; GC only deletes
-# paths older than 30d).
-# This runs on merge requests and pushes to main, not on manual web runs:
-# the manual deploy jobs build only the hosts they actually deploy.
+# Build all host closures with pure panix. Console mode buffers each
+# command's output until it ends (upstream limitation in v0.12; plain nix
+# would stream but the fleet standardizes on panix), so live trace lines
+# appear at command granularity (machine / phase / command start+end).
+# Every job therefore also passes --log and uploads the panix log as an
+# artifact (kept on failure too) where the full per-command output lives.
 .build:
   stage: build
   extends: .nix
@@ -98,17 +97,25 @@ build:x86:
   extends: .build
   script:
     - nix run "$PANIX" -- --version
-    - nix run "$PANIX" -- build -t x86 --output-mode console --require-all-success
+    - nix run "$PANIX" -- build -t x86 --output-mode console --require-all-success -l --log-file=panix-x86.log
+  artifacts:
+    when: always
+    paths:
+      - panix-x86.log
 
 build:rpi4:
   extends: .build
   # The aarch64 closure assembly under qemu exceeds 2h on a cold store after
-  # a lock bump (panix per-command ceiling is 4h — see panix.yml); give the
-  # job room above that.
+  # a lock bump; panix's per-command ceiling is 4h (panix.yml) and the job
+  # needs room above that.
   timeout: 5h
   script:
     - nix run "$PANIX" -- --version
-    - nix run "$PANIX" -- build -t rpi4 --output-mode console --require-all-success
+    - nix run "$PANIX" -- build -t rpi4 --output-mode console --require-all-success -l --log-file=panix-rpi4.log
+  artifacts:
+    when: always
+    paths:
+      - panix-rpi4.log
 
 # Schedule (Mon/Wed/Sat 03:00 Europe/Zurich, cron `0 3 * * */3`): update
 # flake.lock, push chore/update-flake-lock, open or refresh its merge request,
