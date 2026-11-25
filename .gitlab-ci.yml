@@ -96,26 +96,29 @@ validate:
 build:x86:
   extends: .build
   script:
+    # --out-links / --out-links-dir keep GC-rooted outlinks OUTSIDE the
+    # workspace so closures survive `git clean` and host GC across runs.
     - nix run "$PANIX" -- --version
-    - nix run "$PANIX" -- build -t x86 --output-mode console --require-all-success -l --log-file=panix-x86.log
+    - nix run "$PANIX" -- build -t x86 --output-mode console --require-all-success -l --log-file=panix-x86.log --out-links --out-links-dir=/var/lib/gitlab-runner/panix-outlinks
   artifacts:
     when: always
     paths:
-      - panix-x86.log
+      - panix-*.log
 
 build:rpi4:
   extends: .build
-  # The aarch64 closure assembly under qemu exceeds 2h on a cold store after
-  # a lock bump; panix's per-command ceiling is 4h (panix.yml) and the job
-  # needs room above that.
-  timeout: 5h
+  # panix ceiling 12h: the RPi cachix lacks the kernel's -dev output, so the
+  # whole kernel compiles from source under qemu once (>4h on a cold store);
+  # the outlinks dir (outside the workspace) pins the result against host GC,
+  # making later runs substitute locally in minutes.
+  timeout: 13h
   script:
     - nix run "$PANIX" -- --version
-    - nix run "$PANIX" -- build -t rpi4 --output-mode console --require-all-success -l --log-file=panix-rpi4.log
+    - nix run "$PANIX" -- build -t rpi4 --output-mode console --require-all-success -l --log-file=panix-rpi4.log --out-links --out-links-dir=/var/lib/gitlab-runner/panix-outlinks
   artifacts:
     when: always
     paths:
-      - panix-rpi4.log
+      - panix-*.log
 
 # Schedule (Mon/Wed/Sat 03:00 Europe/Zurich, cron `0 3 * * */3`): update
 # flake.lock, push chore/update-flake-lock, open or refresh its merge request,
@@ -315,8 +318,8 @@ deploy:x86:
 deploy:rpi4:
   extends: .deploy
   # Manual web runs build the aarch64 closure inside this job (see
-  # build:rpi4 note) — same ceiling math as there.
-  timeout: 5h
+  # build:rpi4 note); same ceiling math as there.
+  timeout: 13h
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'

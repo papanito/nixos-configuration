@@ -25,28 +25,21 @@
 # rpi4 = rpi4-a (cross-built locally via binfmt on clawfinger/envy17).
 
 flags:
-  # Per-command ceiling. Colmena had no such limit; panix's 2h default KILLED
-  # the runner's `nix build` of rpi4-a at exactly 7200s (MR pipeline job,
-  # 2026-11-24) while it was still working: after a lock bump the aarch64
-  # closure re-fetches from the caches and re-assembles hundreds of unit
-  # derivations under qemu, which takes well over 2h on a cold store.
-  # 4h covers the worst case; the GitLab job timeouts bound the total.
-  timeout: 4h
-  # Explicit because `panix eval` (schema validation) in panix 0.12.0 does
-  # not apply the CLI default "panix" and fails with
-  # "theme name must not be empty"; harmless for build/deploy.
+  # 12h: the RPi cachix is missing the kernel's -dev output, so the whole
+  # kernel is rebuilt from source under qemu until it succeeds once and the
+  # CI --out-links pin it against GC. GitLab job timeouts bound the total.
+  timeout: 12h
+  # Explicit because `panix eval` in panix 0.12.0 does not apply the CLI
+  # default "panix" theme and fails with "theme name must not be empty".
   tui:
     theme: panix
   runtime:
-    # Parallel deploys enabled 2026-11-21 (user preference; was
-    # `max_concurrency: 1`, the colmena-era `-p 1` parity). To go serial
-    # again, set `max_concurrency: 1` here — hosts then run one at a time.
-    # The reachability probe opens a TCP connection and must read the first
-    # SSH banner byte within this window. sshd banner latency on this fleet
-    # can transiently reach several seconds (observed: 6s+ on envy17 under
-    # connection pressure; normal is ~50ms), so the 2s default marks healthy
-    # hosts as "unreachable". 10s keeps the probe tolerant without slowing
-    # real failures down meaningfully.
+    # Parallel deploys (user preference; the colmena-era serial option was
+    # `max_concurrency: 1` — set it here to go serial again).
+    # The reachability probe reads the first SSH banner byte within this
+    # window; sshd banner latency on this fleet can transiently reach
+    # several seconds (normal ~50ms), so the 2s default marks healthy hosts
+    # "unreachable".
     ssh_reachability_timeout: 10s
 
 fleet:
