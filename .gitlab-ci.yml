@@ -100,6 +100,14 @@ build:x86:
     # workspace so closures survive `git clean` and host GC across runs.
     - nix run "$PANIX" -- --version
     - nix run "$PANIX" -- build -t x86 --output-mode console --require-all-success -l --log-file=panix-x86.log --out-links --out-links-dir=/var/lib/gitlab-runner/panix-outlinks
+    # Push the built closures to our own cachix; upstream-cached paths are
+    # skipped automatically. Our copies of the RPi kernel out+modules matter:
+    # the upstream cachix serves broken NARs for them.
+    - out=$(nix eval --raw
+        ".#nixosConfigurations.envy.config.system.build.toplevel.out.outPath"
+        ".#nixosConfigurations.lenovo.config.system.build.toplevel.out.outPath"
+        ".#nixosConfigurations.envy17.config.system.build.toplevel.out.outPath")
+    - nix run nixpkgs#cachix -- push nixos-configuration $out
   artifacts:
     when: always
     paths:
@@ -115,6 +123,9 @@ build:rpi4:
   script:
     - nix run "$PANIX" -- --version
     - nix run "$PANIX" -- build -t rpi4 --output-mode console --require-all-success -l --log-file=panix-rpi4.log --out-links --out-links-dir=/var/lib/gitlab-runner/panix-outlinks
+    - out=$(nix eval --raw
+        ".#nixosConfigurations.rpi4-a.config.system.build.toplevel.out.outPath")
+    - nix run nixpkgs#cachix -- push nixos-configuration $out
   artifacts:
     when: always
     paths:
