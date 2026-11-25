@@ -51,6 +51,14 @@ workflow:
 .nix:
   before_script:
     - nix --version
+    # The shell executor reuses per-project workspaces; a job killed
+    # mid-flight (GitLab timeout, runner kill) leaves a stale .git/index.lock
+    # and dirty tree files behind — nix then fails its lock update with
+    # "Unable to create '.git/index.lock': File exists" (seen 2026-11-25,
+    # pipeline #44). Remove the stale lock before git touches the tree.
+    - rm -f .git/index.lock
+    - git reset --hard 2>/dev/null || true
+    - git clean -ffdx 2>/dev/null || true
 
 # Evaluate every host's top-level derivation without building it. Catches
 # option/type errors and broken input updates before anything is deployed.
@@ -266,6 +274,10 @@ cleanup:
   before_script:
     - nix --version
     - nix run "$PANIX" -- --version
+    # same workspace hygiene as .nix: deploy jobs also nix-build in this tree
+    - rm -f .git/index.lock
+    - git reset --hard 2>/dev/null || true
+    - git clean -ffdx 2>/dev/null || true
     - install -m 700 -d "$HOME/.ssh"
     - install -m 600 "$NIXOS_SSH_KEY_FILE" "$HOME/.ssh/id_ed25519"
   after_script:
