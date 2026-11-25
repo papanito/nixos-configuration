@@ -21,29 +21,17 @@ in
     ];
 
     security.pam = {
-      services.polkit-1 = {
-        # This adds FIDO2 as an authentication method for Polkit prompts
-        # 'cue' provides a terminal message to touch the key
-        rules.auth.fido2 = {
-          enable = true;
-          order = 10; # Usually want this before pam_unix for 'key-first' auth
-          # Set the control flag (this fixes the error)
-          control = "sufficient";
-          # Use 'module' (not 'modulePath') and point to the .so
-          modulePath = "${pkgs.pam_u2f}/lib/security/pam_u2f.so";
-          settings = {
-            cue = true;
-            authfile = "/etc/security/fido2_keys"; # Ensure your key is enrolled here
-          };
-        };
-      };
-
       # Enable the pam_u2f module globally
       u2f = {
         enable = true;
         # "sufficient" means if u2f auth succeeds, PAM chain stops. If it fails or is not used, PAM continues.
         control = "sufficient";
-        settings.authfile = "/etc/security/fido2_keys"; # Ensure your key is enrolled here
+        # 'cue' shows the touch prompt; without it, unlock/sudo fall through
+        # to the password dialog with no visible key interaction
+        settings = {
+          cue = true;
+          authfile = "/etc/security/fido2_keys"; # Ensure your key is enrolled here
+        };
         # # Point to the generated u2f_keys file.
         # # We use pkgs.writeText so the file is managed by Nix and available for all users.
         # # Make sure to replace <your_username> and the content with your actual generated key data.
@@ -54,9 +42,8 @@ in
       };
 
       services = {
-        login.u2fAuth = true;
-        sudo.u2fAuth = true;
-        sddm.u2fAuth = true;
+        login.u2f.enable = true;
+        sudo.u2f.enable = true;
         pcscd.enable = true;
       };
     };
