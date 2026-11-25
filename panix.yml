@@ -25,6 +25,13 @@
 # rpi4 = rpi4-a (cross-built locally via binfmt on clawfinger/envy17).
 
 flags:
+  # Per-command ceiling. Colmena had no such limit; panix's 2h default KILLED
+  # the runner's `nix build` of rpi4-a at exactly 7200s (MR pipeline job,
+  # 2026-11-24) while it was still working: after a lock bump the aarch64
+  # closure re-fetches from the caches and re-assembles hundreds of unit
+  # derivations under qemu, which takes well over 2h on a cold store.
+  # 4h covers the worst case; the GitLab job timeouts bound the total.
+  timeout: 4h
   # Explicit because `panix eval` (schema validation) in panix 0.12.0 does
   # not apply the CLI default "panix" and fails with
   # "theme name must not be empty"; harmless for build/deploy.

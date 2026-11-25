@@ -94,6 +94,10 @@ build:x86:
 
 build:rpi4:
   extends: .build
+  # The aarch64 closure assembly under qemu exceeds 2h on a cold store after
+  # a lock bump (panix per-command ceiling is 4h — see panix.yml); give the
+  # job room above that.
+  timeout: 5h
   script:
     - nix run "$PANIX" -- --version
     - nix run "$PANIX" -- build -t rpi4 --output-mode console --require-all-success
@@ -291,6 +295,9 @@ deploy:x86:
 # builds locally and copies the closure to the Pi, exactly like colmena did.
 deploy:rpi4:
   extends: .deploy
+  # Manual web runs build the aarch64 closure inside this job (see
+  # build:rpi4 note) — same ceiling math as there.
+  timeout: 5h
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
