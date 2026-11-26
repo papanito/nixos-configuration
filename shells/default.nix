@@ -82,6 +82,7 @@ pkgs.mkShell {
     nixreb
     nixsync
     panix
+    pkgs.lnav
     pkgs.terraform
     pkgs.hcloud
     pkgs.zsh
