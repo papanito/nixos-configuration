@@ -55,6 +55,7 @@
     blueman # GTK-based Bluetooth Manager
     brightnessctl # This program allows you read and control device brightness
     home-manager # Nix-based user environment configurator
+    lnav # Human-friendly log file navigator (panix/nix JSON logs)
     paper-age # Easy and secure paper backups of secrets
     power-profiles-daemon # Makes user-selected power profiles handling available over D-Bus
     mission-center #Monitor your CPU, Memory, Disk, Network and GPU usage
