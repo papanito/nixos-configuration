@@ -102,11 +102,17 @@ build:x86:
     - nix run "$PANIX" -- build -t x86 --output-mode console --require-all-success -l --log-file=panix-x86.log --out-links --out-links-dir=/var/lib/gitlab-runner/panix-outlinks
     # Push the built closures to our own cachix; upstream-cached paths are
     # skipped automatically. Our copies of the RPi kernel out+modules matter:
-    # the upstream cachix serves broken NARs for them.
-    - out=$(
-        nix eval --raw ".#nixosConfigurations.envy.config.system.build.toplevel.out.outPath"; echo
-        nix eval --raw ".#nixosConfigurations.lenovo.config.system.build.toplevel.out.outPath"; echo
-        nix eval --raw ".#nixosConfigurations.envy17.config.system.build.toplevel.out.outPath"; echo )
+    # the upstream cachix serves broken NARs for them. The literal block keeps
+    # newlines: GitLab folds multi-line list items into one line, which fed
+    # `echo`'s output into the next command as arguments.
+    - |
+      out=$(
+        for host in envy lenovo envy17; do
+          nix eval --raw ".#nixosConfigurations.${host}.config.system.build.toplevel.out.outPath"
+          echo
+        done
+      )
+      nix run nixpkgs#cachix -- push nixos-configuration $out
     - nix run nixpkgs#cachix -- push nixos-configuration $out
   artifacts:
     when: always
