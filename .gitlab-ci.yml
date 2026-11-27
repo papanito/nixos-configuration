@@ -105,6 +105,9 @@ build:x86:
     # the upstream cachix serves broken NARs for them. The literal block keeps
     # newlines: GitLab folds multi-line list items into one line, which fed
     # `echo`'s output into the next command as arguments.
+    # The push is currently non-blocking: cachix 1.11.1 hangs silently on
+    # this host (zero output regardless of host flag/pty — under
+    # investigation, see the panix/cachix debugging session).
     - |
       out=$(
         for host in envy lenovo envy17; do
@@ -112,8 +115,11 @@ build:x86:
           echo
         done
       )
-      nix run nixpkgs#cachix -- push nixos-configuration $out
-    - nix run nixpkgs#cachix -- push nixos-configuration $out
+      if nix run nixpkgs#cachix -- push nixos-configuration $out; then
+        echo "cachix push: uploaded"
+      else
+        echo "cachix push failed (non-blocking) — closures remain on the runner store, pinned by out-links"
+      fi
   artifacts:
     when: always
     paths:
@@ -129,9 +135,14 @@ build:rpi4:
   script:
     - nix run "$PANIX" -- --version
     - nix run "$PANIX" -- build -t rpi4 --output-mode console --require-all-success -l --log-file=panix-rpi4.log --out-links --out-links-dir=/var/lib/gitlab-runner/panix-outlinks
-    - out=$(nix eval --raw
-        ".#nixosConfigurations.rpi4-a.config.system.build.toplevel.out.outPath")
-    - nix run nixpkgs#cachix -- push nixos-configuration $out
+    # Non-blocking push, same as build:x86 (cachix hang investigation).
+    - |
+      out=$(nix eval --raw ".#nixosConfigurations.rpi4-a.config.system.build.toplevel.out.outPath")
+      if nix run nixpkgs#cachix -- push nixos-configuration $out; then
+        echo "cachix push: uploaded"
+      else
+        echo "cachix push failed (non-blocking) — closures remain on the runner store, pinned by out-links"
+      fi
   artifacts:
     when: always
     paths:
