@@ -29,16 +29,17 @@
     };
 
     # The nixos-raspberrypi binary cache is built against the nixpkgs rev in
-    # that flake's own flake.lock. Pin it here instead of following the main
-    # nixpkgs; otherwise the RPi kernel hash differs and is rebuilt under qemu.
-    # When bumping nixos-raspberrypi, update this rev to its lock's nixpkgs.
-    nixpkgs-rpi.url = "github:NixOS/nixpkgs/da6dc0e7b26060f2f71ce3ef7088fb56ee44fa36";
+    # that flake's own flake.lock and carries ONLY the current default
+    # kernel version — keep this rev equal to that lock's nixpkgs and bump
+    # both pins together whenever the RPi input is refreshed.
+    # nixos-raspberrypi 7920be4944… locks nixpkgs 3457b69ac4ab…
+    nixpkgs-rpi.url = "github:NixOS/nixpkgs/3457b69ac4aba6d9ea9a743370af160fb502db29";
 
     nixos-raspberrypi = {
       # Pin the flake rev so `nix flake update` cannot move the kernel away
-      # from the rev that nixpkgs-rpi / the RPi cache was built for. Bump both
-      # this rev and nixpkgs-rpi together when you want a RPi update.
-      url = "github:nvmd/nixos-raspberrypi/28a5affc20c4a73f94af582432f4dfd179b038fe";
+      # from the version the binary cache serves. Bump this rev and
+      # nixpkgs-rpi together when refreshing the RPi input.
+      url = "github:nvmd/nixos-raspberrypi/7920be4944456464b22fb8ce6c387a346b3047e5";
       inputs.nixpkgs.follows = "nixpkgs-rpi";
     };
 
