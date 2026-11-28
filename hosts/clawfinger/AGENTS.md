@@ -45,10 +45,10 @@ Local workstation host (Tuxedo laptop, x86_64, GNOME/Wayland on Intel iGPU, libv
   wins. Since `deny-*` sorts after `allow-*`, every declared rule sets
   `precedence = true`, which makes a declared rule authoritative over a GUI-created
   deny. That is deliberate: declaring a rule *is* the policy decision.
-- Known overrides: `allow-always-bin-opencode2` and `allow-always-lib-orca-orca-ide`
-  now outrank the stray GUI denies for opencode2 and orca-ide. The security denies
-  (adb, openssl, python3.14, uv, qoder runtime-info) are untouched — no declared allow
-  matches those paths.
+- Known overrides: a declared `allow-always-*` beats a GUI-created `deny-*` on the
+  same path, because `allow-*` sorts before `deny-*` and the allow sets `precedence`.
+  That is why the stray GUI denies for opencode2, orca-ide and adb no longer apply.
+  GUI denies with no matching declared allow (e.g. qoder `runtime-info`) stay effective.
 - `allow-always-bin-panix` covers panix's own reachability probe: the probe is a Go
   TCP dial inside the panix process, NOT the `ssh` child processes it spawns (those
   match the `ssh` rules). Without it every panix probe/deploy from clawfinger hangs
@@ -64,6 +64,11 @@ Local workstation host (Tuxedo laptop, x86_64, GNOME/Wayland on Intel iGPU, libv
   spawn a local helper server on loopback and connect to it.
 - A `duration` other than `always` expires, and `once` is never registered in the
   running rule set — declarative rules must use `always`.
+- Temporary rules (`duration` != `always`) are memory-only: the daemon writes a rule to
+  `/var/lib/opensnitch/rules` only when it is `always` (`daemon/main.go` calls
+  `rules.Add(r, true)` vs `false`). Read the live temp set from the journal —
+  `Added new rule:` = temporary, `Saved new rule:` = persisted — since the rules dir is
+  `root:root 0750` and unreadable to the user. Promote what should survive into `allRules`.
 
 ### Orca Mobile
 
@@ -122,6 +127,9 @@ nix eval '.#nixosConfigurations.clawfinger.config.nix.settings.cores' # must be 
 nix eval --raw '.#nixosConfigurations.clawfinger.config.services.udev.extraRules' | grep DRIVER
 # Orca Mobile is exposed only through Tailscale
 nix eval --json '.#nixosConfigurations.clawfinger.config.networking.firewall.interfaces.tailscale0.allowedTCPPorts' # must be [6768]
+# Declared OpenSnitch rules resolve (126 entries; adb + keyguard allows present)
+nix eval --json '.#nixosConfigurations.clawfinger.config.services.opensnitch.rules' --apply 'r: builtins.attrNames r' \
+  | tr ',' '\n' | grep -E 'allow-always-android-platform-tools-adb|allow-always-bin-keyguard-wrapped'
 ```
 
 After deploy + reboot: `/proc/cmdline` must contain `i915.enable_dc=0`; `journalctl -b | grep 'froze unit'` should show no user.slice freezing on suspend. After a switch (no reboot required): both `/sys/class/nvme/nvme*/device/power/control` must be `on` and `d3cold_allowed` must be `0`.

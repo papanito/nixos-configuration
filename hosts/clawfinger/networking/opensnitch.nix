@@ -84,6 +84,7 @@ let
   allRules = [
     (rule { name = "000-allow-localhost"; type = "network"; operand = "dest.network"; data = "127.0.0.0/8"; })
     (rule { name = "allow-always--3-0-plug-ins-print-print"; type = "regexp"; data = "/nix/store/.*/lib/gimp/3.0/plug-ins/print/print"; })
+    (rule { name = "allow-always-android-platform-tools-adb"; type = "regexp"; data = "/home/papanito/Android/Sdk/platform-tools/adb"; })
     (rule { name = "allow-always-antigravity"; type = "regexp"; data = "/nix/store/.*/lib/antigravity/antigravity"; })
     (rule { name = "allow-always-app-evolution-calendar-factory-wrapp"; type = "regexp"; data = "/nix/store/.*/.evolution-calendar-factory-wrapped"; })
     (rule { name = "allow-always-bin-agy"; type = "regexp"; data = "/nix/store/.*/bin/agy"; })
@@ -132,7 +133,7 @@ let
     (rule { name = "allow-always-bin-k3s"; type = "regexp"; data = "/home/papanito/.rancher/k3s/.*/bin/k3s"; })
     (rule { name = "allow-always-bin-k3s-wrapped"; type = "regexp"; data = "/nix/store/.*/bin/.k3s-wrapped"; })
     (rule { name = "allow-always-bin-k9s"; type = "regexp"; data = "/nix/store/.*/bin/k9s"; })
-    (rule { name = "allow-always-bin-keyguard"; type = "regexp"; data = "/nix/store/.*/bin/keyguard"; })
+    (rule { name = "allow-always-bin-keyguard-wrapped"; type = "regexp"; data = "/nix/store/.*/bin/.Keyguard-wrapped"; })
     (rule { name = "allow-always-bin-llmfit"; type = "regexp"; data = "/nix/store/.*/bin/llmfit"; })
     (rule { name = "allow-always-bin-mise"; type = "regexp"; data = "/nix/store/.*/bin/mise"; })
     (rule { name = "allow-always-bin-mpv"; type = "regexp"; data = "/nix/store/.*/mpv"; })
