@@ -120,7 +120,7 @@ build:x86:
           echo
         done
       )
-      if nix run nixpkgs#cachix -- push nixos-configuration $out; then
+      if nix run nixpkgs#cachix -- push wyssmann-homelab $out; then
         echo "cachix push: uploaded"
       else
         echo "cachix push failed (non-blocking) — closures remain on the runner store, pinned by out-links"
@@ -146,7 +146,7 @@ build:rpi4:
     # Non-blocking push, same as build:x86 (cachix hang investigation).
     - |
       out=$(nix eval --raw ".#nixosConfigurations.rpi4-a.config.system.build.toplevel.out.outPath")
-      if nix run nixpkgs#cachix -- push nixos-configuration $out; then
+      if nix run nixpkgs#cachix -- push wyssmann-homelab $out; then
         echo "cachix push: uploaded"
       else
         echo "cachix push failed (non-blocking) — closures remain on the runner store, pinned by out-links"
