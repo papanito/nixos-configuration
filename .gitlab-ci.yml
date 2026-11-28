@@ -78,6 +78,12 @@ validate:
         echo "Evaluating ${host}"
         nix eval --raw ".#nixosConfigurations.${host}.config.system.build.toplevel.drvPath" >/dev/null
       done
+      # Pre-flight the cachix write before anything expensive runs: a unique
+      # tiny path forces an actual upload, so a stale or read-only token
+      # fails here instead of after the build stage.
+      echo "$(date +%FT%T)" > /tmp/write-test-seed
+      testpath=$(nix store add-file /tmp/write-test-seed)
+      nix run nixpkgs#cachix -- push wyssmann-homelab "$testpath"
 
 # Build all host closures with pure panix. Console mode buffers each
 # command's output until it ends (upstream limitation in v0.12; plain nix
