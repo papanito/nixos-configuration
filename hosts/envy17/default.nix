@@ -22,4 +22,8 @@
   # NOTE: do not `sops.secrets.default_password = lib.mkForce null` — sops-nix
   # types `sops.secrets.<name>` as a submodule, not nullable, and rejects
   # `null` during eval with "is not of type 'submodule'".
+  # dbus-broker reload exits 4 during activation ("Failed to reload
+  # dbus-broker.service"), aborting switch-to-configuration; restart the unit
+  # when it changes instead. mkForce: dbus.nix sets reloadIfChanged to true.
+  systemd.services.dbus-broker.reloadIfChanged = lib.mkForce false;
 }
