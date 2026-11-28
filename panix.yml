@@ -42,6 +42,12 @@ flags:
     # "unreachable".
     ssh_reachability_timeout: 10s
 
+  nix:
+    # The build runs read-only against the fully pinned flake: parallel nix
+    # builds otherwise touch flake.lock concurrently and race on git's
+    # index.lock, failing instantly.
+    build_flags: [--no-write-lock-file]
+
 fleet:
   flakes:
     home:
