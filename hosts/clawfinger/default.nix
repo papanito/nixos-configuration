@@ -7,6 +7,7 @@
     ./services
     ./pam.nix
     ./tuxedo.nix
+    ./power.nix
     ./sound.nix
     ./security.nix
     ./users.nix

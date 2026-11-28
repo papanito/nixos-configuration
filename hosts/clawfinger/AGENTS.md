@@ -114,6 +114,23 @@ Local workstation host (Tuxedo laptop, x86_64, GNOME/Wayland on Intel iGPU, libv
   the removal to all NVMe devices — the other drive hosts the root filesystem.
 - `services.btrfs.autoScrub` scrubs `/home` weekly (single-device btrfs has no
   redundancy — scrub detects checksum errors, restic restore is the repair path).
+- Power/fan policy is split between two non-overlapping owners; do not add a third
+  (`tlp`, `tuned`, `auto-cpufreq` are asserted against by nixpkgs, and TCC's `tccd`
+  may never run beside `tailord` — both drive `/dev/tuxedo_io`):
+  - **power-profiles-daemon owns CPU policy.** Enabled by the GNOME desktop module
+    (`services.power-profiles-daemon.enable` defaults to true there), so it must not
+    be listed in `packages.nix` again. On this board it only drives intel_pstate EPP
+    — there is no `/sys/firmware/acpi/platform_profile` (`PlatformDriver:
+    placeholder`), so the GNOME power-mode slider cannot reach fans or TDP.
+  - **tailord owns the fan curve only.** `com.tux.Tailor.Performance` reports "No
+    performance profile handler available" on IBP1XI08MK1, so tailor never writes CPU
+    policy.
+- `power.nix` adds the AC/battery profile switch tailord lacks: a udev `power_supply`
+  event starts the oneshot `tailor-power-state.service`, which asks tailord for the
+  profile matching the AC state (`balanced` on AC, `quiet` on battery). Profile names
+  are tailor state in `/etc/tailord`, created in `tailor_gui`, not Nix; a missing
+  profile is logged (`logger -t tailor-power-state`) and skipped instead of failing
+  the unit. The udev rule matches `ATTR{type}=="Mains"`, never a firmware device name.
 
 ## Verification
 
@@ -130,9 +147,13 @@ nix eval --json '.#nixosConfigurations.clawfinger.config.networking.firewall.int
 # Declared OpenSnitch rules resolve (126 entries; adb + keyguard allows present)
 nix eval --json '.#nixosConfigurations.clawfinger.config.services.opensnitch.rules' --apply 'r: builtins.attrNames r' \
   | tr ',' '\n' | grep -E 'allow-always-android-platform-tools-adb|allow-always-bin-keyguard-wrapped'
+# AC-state fan switch: unit exists, udev rule matches the Mains supply, script is syntax-clean
+nix eval '.#nixosConfigurations.clawfinger.config.systemd.services.tailor-power-state.serviceConfig.Type' # "oneshot"
+nix eval --raw '.#nixosConfigurations.clawfinger.config.services.udev.extraRules' | grep 'ATTR{type}=="Mains"'
+nix build '.#nixosConfigurations.clawfinger.config.systemd.services.tailor-power-state.serviceConfig.ExecStart'
 ```
 
-After deploy + reboot: `/proc/cmdline` must contain `i915.enable_dc=0`; `journalctl -b | grep 'froze unit'` should show no user.slice freezing on suspend. After a switch (no reboot required): both `/sys/class/nvme/nvme*/device/power/control` must be `on` and `d3cold_allowed` must be `0`.
+After deploy + reboot: `/proc/cmdline` must contain `i915.enable_dc=0`; `journalctl -b | grep 'froze unit'` should show no user.slice freezing on suspend. After a switch (no reboot required): both `/sys/class/nvme/nvme*/device/power/control` must be `on` and `d3cold_allowed` must be `0`. After a plug/unplug: `journalctl -u tailor-power-state -t tailor-power-state` shows the selected profile or the "missing (create it in tailor_gui)" notice.
 
 ## Child DOX Index
 
