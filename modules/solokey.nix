@@ -21,30 +21,20 @@ in
     ];
 
     security.pam = {
-      # Enable the pam_u2f module globally
+      # `control` and `settings` stay global; enabling u2f globally would put a
+      # touch wait in front of every password prompt (sshd, cups, runuser, su,
+      # gdm-launch-environment), including dialogs that cannot render the cue.
       u2f = {
-        enable = true;
-        # "sufficient" means if u2f auth succeeds, PAM chain stops. If it fails or is not used, PAM continues.
         control = "sufficient";
-        # 'cue' shows the touch prompt; without it, unlock/sudo fall through
-        # to the password dialog with no visible key interaction
         settings = {
           cue = true;
-          authfile = "/etc/security/fido2_keys"; # Ensure your key is enrolled here
+          authfile = "/etc/security/fido2_keys";
         };
-        # # Point to the generated u2f_keys file.
-        # # We use pkgs.writeText so the file is managed by Nix and available for all users.
-        # # Make sure to replace <your_username> and the content with your actual generated key data.
-        # settings.authfile = pkgs.writeText "u2f_keys" ''
-        #   yourusername:keyHandle,userKey,coseType,options # Replace with content from ~/.config/Yubico/u2f_keys
-        #   # Add more lines if you have multiple users or keys
-        # '';
       };
 
       services = {
-        login.u2f.enable = true;
-        sudo.u2f.enable = true;
-        pcscd.enable = true;
+        login.u2f.enable = true; # GDM unlock/login (gdm-password substacks login)
+        "polkit-1".u2f.enable = true; # run0 elevation prompts
       };
     };
 

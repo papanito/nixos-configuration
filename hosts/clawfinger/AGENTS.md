@@ -131,6 +131,23 @@ Local workstation host (Tuxedo laptop, x86_64, GNOME/Wayland on Intel iGPU, libv
   are tailor state in `/etc/tailord`, created in `tailor_gui`, not Nix; a missing
   profile is logged (`logger -t tailor-power-state`) and skipped instead of failing
   the unit. The udev rule matches `ATTR{type}=="Mains"`, never a firmware device name.
+- FIDO unlock comes from `modules/solokey.nix` and is enabled **per service only**:
+  `login` (GDM unlock/login, since `gdm-password` does `auth substack login`) and
+  `polkit-1` (the `run0` prompt). Never set `security.pam.u2f.enable = true`: it
+  defaults every service to u2f, so `sshd`, `cups`, `runuser`, `su` and
+  `gdm-launch-environment` would wait for a touch in front of their password prompt,
+  and dialogs that cannot render the `cue` text stall silently.
+- The authfile is `/etc/security/fido2_keys`, mutable state outside Nix. Enrollment
+  (run via `run0`): `pamu2fcfg > /etc/security/fido2_keys` for the first key,
+  `pamu2fcfg -n >> /etc/security/fido2_keys` for each additional one. pam_u2f only
+  rejects an authfile that is group/world-writable, so the user-owned `0644` file is
+  valid; the root-owned `security.pam.u2f.settings` module config file is not used.
+- The enrolled key is a Solo 2 (VID/PID `1209:beee`). It drops off the USB bus while
+  plugged in (many `USB disconnect` / `device descriptor read/64, error -110` events
+  per day, re-enumerating on ports 3-2 and 3-4), which makes a touch unreliable no
+  matter how the PAM stack is configured — check it before blaming PAM:
+  `journalctl -k -b | grep -E 'usb 3-(2|4):'`. Opening the device in a loop
+  (`fido2-token -I /dev/hidraw1`) does not cause those drops.
 
 ## Verification
 
@@ -151,6 +168,11 @@ nix eval --json '.#nixosConfigurations.clawfinger.config.services.opensnitch.rul
 nix eval '.#nixosConfigurations.clawfinger.config.systemd.services.tailor-power-state.serviceConfig.Type' # "oneshot"
 nix eval --raw '.#nixosConfigurations.clawfinger.config.services.udev.extraRules' | grep 'ATTR{type}=="Mains"'
 nix build '.#nixosConfigurations.clawfinger.config.systemd.services.tailor-power-state.serviceConfig.ExecStart'
+# FIDO is scoped: login + polkit-1 carry pam_u2f, nothing else does
+for s in login polkit-1 sshd cups runuser su gdm-launch-environment; do
+  p=$(nix build ".#nixosConfigurations.clawfinger.config.environment.etc.\"pam.d/$s\".source" --no-link --print-out-paths)
+  printf '%-22s %s\n' "$s" "$(grep -c pam_u2f "$p")"
+done
 ```
 
 After deploy + reboot: `/proc/cmdline` must contain `i915.enable_dc=0`; `journalctl -b | grep 'froze unit'` should show no user.slice freezing on suspend. After a switch (no reboot required): both `/sys/class/nvme/nvme*/device/power/control` must be `on` and `d3cold_allowed` must be `0`. After a plug/unplug: `journalctl -u tailor-power-state -t tailor-power-state` shows the selected profile or the "missing (create it in tailor_gui)" notice.
