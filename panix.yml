@@ -43,6 +43,13 @@ flags:
     ssh_reachability_timeout: 10s
 
 fleet:
+  activation_hooks:
+    # Self-heal a dead system bus before switch-to-configuration runs: start
+    # the units, then probe the bus; a broker that died after a failed switch
+    # can still look "active" (start is then a no-op), so restart on a failed
+    # probe. Restarting a healthy bus never happens.
+    pre:
+      - sudo -n systemctl start dbus.socket dbus-broker systemd-logind; sudo -n busctl --system list >/dev/null 2>&1 || sudo -n systemctl restart dbus.socket dbus-broker; sudo -n loginctl list-users >/dev/null 2>&1 || sudo -n systemctl restart systemd-logind
   nix:
     # The build runs read-only against the fully pinned flake: parallel nix
     # builds otherwise touch flake.lock concurrently and race on git's

@@ -84,6 +84,26 @@ validate:
       echo "$(date +%FT%T)" > /tmp/write-test-seed
       testpath=$(nix store add-file /tmp/write-test-seed)
       nix run nixpkgs#cachix -- push wyssmann-homelab "$testpath"
+      # Pre-flight SSH auth to every deploy target (same key the deploy jobs
+      # install) so a host with a stale authorized_keys fails here, not after
+      # builds. Skipped on pipelines without the protected key (MRs).
+      if [ -n "${NIXOS_SSH_KEY_FILE:-}" ]; then
+        install -m 700 -d "$HOME/.ssh"
+        install -m 600 "$NIXOS_SSH_KEY_FILE" "$HOME/.ssh/id_ed25519"
+        trap 'rm -f "$HOME/.ssh/id_ed25519"' EXIT
+        failed=""
+        for entry in envy:10.0.0.10 envy17:10.0.0.12 lenovo:10.0.0.61 rpi4-a:10.0.0.11; do
+          host="${entry%%:*}"; ip="${entry##*:}"
+          if ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new -l nixos "$ip" true; then
+            echo "ssh pre-flight ${host}: ok"
+          else
+            echo "ssh pre-flight ${host}: FAILED"; failed="$failed $host"
+          fi
+        done
+        [ -z "$failed" ] || { echo "SSH auth failed for:${failed} — append the ci-deploy key to /etc/ssh/authorized_keys.d/nixos on those hosts"; exit 1; }
+      else
+        echo "NIXOS_SSH_KEY_FILE not available on this pipeline type; skipping SSH pre-flight"
+      fi
 
 # Build all host closures with pure panix. Console mode buffers each
 # command's output until it ends (upstream limitation in v0.12; plain nix
