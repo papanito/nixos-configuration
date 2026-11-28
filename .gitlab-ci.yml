@@ -125,7 +125,7 @@ build:x86:
       else
         echo "cachix push failed (non-blocking) — closures remain on the runner store, pinned by out-links"
       fi
-    - cp /var/lib/gitlab-runner/panix-logs/panix-x86.log panix-x86.log
+    - cp /var/lib/gitlab-runner/panix-logs/panix-x86*.log panix-x86.log
   artifacts:
     when: always
     paths:
@@ -151,7 +151,7 @@ build:rpi4:
       else
         echo "cachix push failed (non-blocking) — closures remain on the runner store, pinned by out-links"
       fi
-    - cp /var/lib/gitlab-runner/panix-logs/panix-rpi4.log panix-rpi4.log
+    - cp /var/lib/gitlab-runner/panix-logs/panix-rpi4*.log panix-rpi4.log
   artifacts:
     when: always
     paths:
