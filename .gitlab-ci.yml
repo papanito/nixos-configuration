@@ -98,8 +98,13 @@ build:x86:
   script:
     # --out-links / --out-links-dir keep GC-rooted outlinks OUTSIDE the
     # workspace so closures survive `git clean` and host GC across runs.
+    # The panix log is likewise written OUTSIDE the workspace: a log file
+    # inside the checkout dirties the git tree, and parallel nix builds then
+    # race on .git/index.lock during dirty-tree evaluation. It is copied back
+    # for the artifacts upload at the end of the job.
+    - mkdir -p /var/lib/gitlab-runner/panix-logs
     - nix run "$PANIX" -- --version
-    - nix run "$PANIX" -- build -t x86 --output-mode console --require-all-success -l --log-file=panix-x86.log --out-links --out-links-dir=/var/lib/gitlab-runner/panix-outlinks
+    - nix run "$PANIX" -- build -t x86 --output-mode console --require-all-success -l --log-file=/var/lib/gitlab-runner/panix-logs/panix-x86.log --out-links --out-links-dir=/var/lib/gitlab-runner/panix-outlinks
     # Push the built closures to our own cachix; upstream-cached paths are
     # skipped automatically. Our copies of the RPi kernel out+modules matter:
     # the upstream cachix serves broken NARs for them. The literal block keeps
@@ -120,6 +125,7 @@ build:x86:
       else
         echo "cachix push failed (non-blocking) — closures remain on the runner store, pinned by out-links"
       fi
+    - cp /var/lib/gitlab-runner/panix-logs/panix-x86.log panix-x86.log
   artifacts:
     when: always
     paths:
@@ -133,8 +139,10 @@ build:rpi4:
   # making later runs substitute locally in minutes.
   timeout: 13h
   script:
+    # Log outside the workspace, same rationale as build:x86.
+    - mkdir -p /var/lib/gitlab-runner/panix-logs
     - nix run "$PANIX" -- --version
-    - nix run "$PANIX" -- build -t rpi4 --output-mode console --require-all-success -l --log-file=panix-rpi4.log --out-links --out-links-dir=/var/lib/gitlab-runner/panix-outlinks
+    - nix run "$PANIX" -- build -t rpi4 --output-mode console --require-all-success -l --log-file=/var/lib/gitlab-runner/panix-logs/panix-rpi4.log --out-links --out-links-dir=/var/lib/gitlab-runner/panix-outlinks
     # Non-blocking push, same as build:x86 (cachix hang investigation).
     - |
       out=$(nix eval --raw ".#nixosConfigurations.rpi4-a.config.system.build.toplevel.out.outPath")
@@ -143,6 +151,7 @@ build:rpi4:
       else
         echo "cachix push failed (non-blocking) — closures remain on the runner store, pinned by out-links"
       fi
+    - cp /var/lib/gitlab-runner/panix-logs/panix-rpi4.log panix-rpi4.log
   artifacts:
     when: always
     paths:
