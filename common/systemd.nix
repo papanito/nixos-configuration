@@ -19,4 +19,13 @@
       KeepFree = "1G";
     };
   };
+  # Never touch dbus-broker during activation: nixpkgs bumps change its unit
+  # file, and a reload or a stop+start restart kills switch-to-configuration's
+  # own D-Bus transport mid-wait, failing every deploy with exit 4/1
+  # ("disconnected from D-Bus?"). The unit change instead takes effect at the
+  # next reboot; reloadIfChanged=false also covers the lenovo/envy case.
+  systemd.services.dbus-broker = {
+    reloadIfChanged = false;
+    restartIfChanged = false;
+  };
 }
