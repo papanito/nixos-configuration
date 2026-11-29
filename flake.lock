@@ -206,6 +206,24 @@
         "type": "github"
       }
     },
+    "flake-utils": {
+      "inputs": {
+        "systems": "systems_2"
+      },
+      "locked": {
+        "lastModified": 1731533236,
+        "narHash": "sha256-l0KFg5HjrsfsO/JpG+r7fRrqm12kzFHyUHqHCVpMMbI=",
+        "owner": "numtide",
+        "repo": "flake-utils",
+        "rev": "11707dc2f618dd54ca8739b309ec4fc024de578b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "numtide",
+        "repo": "flake-utils",
+        "type": "github"
+      }
+    },
     "hermes-agent": {
       "inputs": {
         "flake-parts": "flake-parts_2",
@@ -545,7 +563,8 @@
         "nixpkgs-rpi": "nixpkgs-rpi",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "sops-nix": "sops-nix",
-        "terranix": "terranix"
+        "terranix": "terranix",
+        "tuxedo-control": "tuxedo-control"
       }
     },
     "rust-overlay": {
@@ -604,6 +623,21 @@
         "type": "github"
       }
     },
+    "systems_2": {
+      "locked": {
+        "lastModified": 1681028828,
+        "narHash": "sha256-Vy1rq5AaRuLzOxct8nz4T6wlgyUR7zLU309k9mBC768=",
+        "owner": "nix-systems",
+        "repo": "default",
+        "rev": "da67096a3b9bf56a91d16901293e51ba5b49a27e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-systems",
+        "repo": "default",
+        "type": "github"
+      }
+    },
     "terranix": {
       "inputs": {
         "flake-parts": "flake-parts_3",
@@ -622,6 +656,28 @@
       "original": {
         "owner": "terranix",
         "repo": "terranix",
+        "type": "github"
+      }
+    },
+    "tuxedo-control": {
+      "inputs": {
+        "flake-utils": "flake-utils",
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1793127162,
+        "narHash": "sha256-nV25whD6IxLTdvigWy63wnVTmzSIc6IujvQJmq11zm0=",
+        "owner": "AndrewDemsDS",
+        "repo": "tuxedo-control",
+        "rev": "52ccd3ee1b187b42343135aa6aceedb977329f0b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "AndrewDemsDS",
+        "repo": "tuxedo-control",
+        "rev": "52ccd3ee1b187b42343135aa6aceedb977329f0b",
         "type": "github"
       }
     },

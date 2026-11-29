@@ -74,6 +74,15 @@
       url = "github:nix-community/nixos-generators";
       inputs.nixpkgs.follows = "nixpkgs"; # Forces generator to reuse YOUR nixpkgs version
     };
+
+    # Fan/EC control for TUXEDO Uniwill boards via /dev/tuxedo_io (clawfinger only).
+    # Pinned to the rev that carries the model-gating registry: the daemon refuses
+    # fan writes on a board it does not know, so this rev and the registry patch in
+    # hosts/clawfinger/tuxedo-control must move together.
+    tuxedo-control = {
+      url = "github:AndrewDemsDS/tuxedo-control/52ccd3ee1b187b42343135aa6aceedb977329f0b";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs = { self, nixpkgs, nixpkgs-unstable, disko, sops-nix, nixos-raspberrypi, nixos-generators, terranix, ... }@inputs:
