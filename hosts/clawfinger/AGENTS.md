@@ -142,12 +142,19 @@ Local workstation host (Tuxedo laptop, x86_64, GNOME/Wayland on Intel iGPU, libv
   `pamu2fcfg -n >> /etc/security/fido2_keys` for each additional one. pam_u2f only
   rejects an authfile that is group/world-writable, so the user-owned `0644` file is
   valid; the root-owned `security.pam.u2f.settings` module config file is not used.
-- The enrolled key is a Solo 2 (VID/PID `1209:beee`). It drops off the USB bus while
-  plugged in (many `USB disconnect` / `device descriptor read/64, error -110` events
-  per day, re-enumerating on ports 3-2 and 3-4), which makes a touch unreliable no
-  matter how the PAM stack is configured — check it before blaming PAM:
-  `journalctl -k -b | grep -E 'usb 3-(2|4):'`. Opening the device in a loop
-  (`fido2-token -I /dev/hidraw1`) does not cause those drops.
+- The enrolled key is a Solo 2 (VID/PID `1209:beee`) whose CTAP2 parser rejects every
+  request with a nested structure: `getAssertion` carrying an `allowList` and
+  `makeCredential` with `rp`/`user`/`pubKeyCredParams` answer `0x12 INVALID_CBOR`,
+  while `authenticatorGetInfo` and a flat `getAssertion` succeed. pam_u2f always sends
+  an `allowList`, so FIDO auth cannot succeed with this key — the `cue` still appears,
+  the touch is ignored, and the stack falls through to the password. Repro under
+  Verification before blaming PAM. The only software repair is a Solo 2 DFU re-flash;
+  a replacement key needs re-enrollment in the authfile.
+- The key also drops off the USB bus while plugged in (`USB disconnect`,
+  `device descriptor read/64, error -110`, ports 3-2/3-4), and after such a reset the
+  HID interface can stay claimed by `usbfs` with no `/dev/hidraw` node until the key is
+  replugged. Check with `journalctl -k -b | grep -E 'usb 3-(2|4):'` and
+  `readlink -f /sys/bus/usb/devices/*:1.1/driver`.
 
 ## Verification
 
@@ -173,6 +180,20 @@ for s in login polkit-1 sshd cups runuser su gdm-launch-environment; do
   p=$(nix build ".#nixosConfigurations.clawfinger.config.environment.etc.\"pam.d/$s\".source" --no-link --print-out-paths)
   printf '%-22s %s\n' "$s" "$(grep -c pam_u2f "$p")"
 done
+# FIDO CTAP2 parser: flat getInfo must answer 0x00, and getAssertion must answer 0x2e
+# flat but 0x12 once an allowList is added (that 0x12 is the defect, not a device state)
+nix shell --impure --expr '(import <nixpkgs> {}).python3.withPackages (p: [ p.fido2 ])' -c python3 - <<'PY'
+import os
+from fido2.hid import CtapHidDevice
+from fido2 import cbor
+dev = next(CtapHidDevice.list_devices()); h = b"\x01" * 32; cred = os.urandom(32)
+def call(label, body=None):
+    resp = dev.call(0x10, b"\x04" if body is None else b"\x02" + cbor.encode(body))
+    print(label, hex(resp[0]))
+call("getInfo            ", None)
+call("assert flat        ", {1: "example.com", 2: h})
+call("assert allowList   ", {1: "example.com", 2: h, 3: [{1: "public-key", 2: cred}]})
+PY
 ```
 
 After deploy + reboot: `/proc/cmdline` must contain `i915.enable_dc=0`; `journalctl -b | grep 'froze unit'` should show no user.slice freezing on suspend. After a switch (no reboot required): both `/sys/class/nvme/nvme*/device/power/control` must be `on` and `d3cold_allowed` must be `0`. After a plug/unplug: `journalctl -u tailor-power-state -t tailor-power-state` shows the selected profile or the "missing (create it in tailor_gui)" notice.
