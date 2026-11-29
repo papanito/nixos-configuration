@@ -15,7 +15,7 @@ nix-shell -p spos --run 'sops updatekeys secrets/secrets.yaml'
 
 Remote hosts are deployed with [panix](https://github.com/mihakrumpestar/panix) (`panix.yml` in the repo root). Panix deploys the plain flake installables `nixosConfigurations.<host>` — there is no hive or deployment wiring in `flake.nix` anymore: the `hosts` map there holds only module/static-IP metadata.
 
-- **Remote hosts** are panix-managed: `envy` (10.0.0.10), `envy17` (10.0.0.12), `lenovo` (10.0.0.61), `rpi4-a` (10.0.0.11). Every machine deploys as `nixos@<ip>` (passwordless sudo from `profiles/servers/users/default.nix`). Panix is pinned to `v0.12.0` in `.gitlab-ci.yml` and the devShell shim.
+- **Remote hosts** are panix-managed: `envy` (10.0.0.10), `envy17` (10.0.0.12), `lenovo` (10.0.0.61), `rpi4-a` (10.0.0.11). Every machine deploys as `nixos@<ip>` (passwordless sudo from `profiles/servers/users/default.nix`). Panix is pinned to commit `e1988d5` in `.gitlab-ci.yml` and the devShell shim.
 - **Builds** run locally on the control host and are copied to the target (`build_mode: local`, panix default). That keeps the rpi4-a aarch64 cross-build on the deploy host's disk (binfmt/qemu on clawfinger and envy17), exactly like before.
 - **clawfinger** is the local workstation and is *not* in the fleet (no SSH access needed to itself). Rebuild it locally with `run0 nixos-rebuild switch --flake .#clawfinger` (the `nixreb` devShell script).
 - **Secrets** stay out of scope for panix: sops-nix decrypts on the targets during activation.
@@ -37,9 +37,9 @@ nix develop --command panix deploy -t rpi4
 
 ```sh
 nix develop --command panix build -t x86            # build only, no SSH to targets
-nix run github:mihakrumpestar/panix/v0.12.0 -- deploy -t envy17 --activation-mode test  # trial activation
-nix run github:mihakrumpestar/panix/v0.12.0 -- rollback -t envy17                        # back to the previous generation
-nix run github:mihakrumpestar/panix/v0.12.0 -- deploy --dry-run-with-inspect             # preview with real machine state
+nix run github:mihakrumpestar/panix/e1988d5 -- deploy -t envy17 --activation-mode test  # trial activation
+nix run github:mihakrumpestar/panix/e1988d5 -- rollback -t envy17                        # back to the previous generation
+nix run github:mihakrumpestar/panix/e1988d5 -- deploy --dry-run-with-inspect             # preview with real machine state
 ```
 
 ## Provisioning a new host (manual reference)

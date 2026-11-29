@@ -5,11 +5,11 @@
 # Panix deploys the plain installables `nixosConfigurations.<host>` from this
 # flake; no flake-side deployment wiring is needed. Run from a checkout:
 #
-#   nix run github:mihakrumpestar/panix/v0.12.0 -- deploy -t <host|tag>
+#   nix run github:mihakrumpestar/panix/e1988d5 -- deploy -t <host|tag>
 #
 # Preview without touching anything:
 #
-#   nix run github:mihakrumpestar/panix/v0.12.0 -- deploy --dry-run-with-inspect
+#   nix run github:mihakrumpestar/panix/e1988d5 -- deploy --dry-run-with-inspect
 #
 # Machine names here match the flake installables; each machine SSHes as the
 # `nixos` user (key authorized in profiles/servers/users/nixos.nix; CI uses
@@ -29,10 +29,6 @@ flags:
   # kernel is rebuilt from source under qemu until it succeeds once and the
   # CI --out-links pin it against GC. GitLab job timeouts bound the total.
   timeout: 12h
-  # Explicit because `panix eval` in panix 0.12.0 does not apply the CLI
-  # default "panix" theme and fails with "theme name must not be empty".
-  tui:
-    theme: panix
   runtime:
     # Parallel deploys (user preference; the colmena-era serial option was
     # `max_concurrency: 1` — set it here to go serial again).

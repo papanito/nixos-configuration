@@ -131,7 +131,7 @@
     # Packages placed on the PATH of shell-executor jobs. The module already
     # provides bash/coreutils; Nix, Git and SSH are needed by the
     # nixos-configuration pipeline. The deploy tool (panix) is not packaged
-    # here — jobs run it through `nix run github:mihakrumpestar/panix/v0.12.0`
+    # here — jobs run it through `nix run github:mihakrumpestar/panix/e1988d5`
     # (pinned by the PANIX variable in .gitlab-ci.yml).
     extraPackages = with pkgs; [
       curl

@@ -35,9 +35,9 @@ let
 
   # panix (github:mihakrumpestar/panix) replaces colmena for remote deploys.
   # nixpkgs does not package panix, so the devShell wraps a `nix run` pinned to
-  # the same tag as .gitlab-ci.yml (variable `PANIX`) — bump both together.
+  # the same commit as .gitlab-ci.yml (variable `PANIX`) — bump both together.
   panix = pkgs.writeShellScriptBin "panix" ''
-    exec ${pkgs.nix}/bin/nix run github:mihakrumpestar/panix/v0.12.0 -- "$@"
+    exec ${pkgs.nix}/bin/nix run github:mihakrumpestar/panix/e1988d5 -- "$@"
   '';
 
   # Rebuild nixos with my config
@@ -106,7 +106,7 @@ pkgs.mkShell {
       terraform apply
 
       echo "--- 3. Deploying NixOS via Panix ---"
-      nix run github:mihakrumpestar/panix/v0.12.0 -- deploy -t x86,rpi4
+      nix run github:mihakrumpestar/panix/e1988d5 -- deploy -t x86,rpi4
     '
   '';
 }

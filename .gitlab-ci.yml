@@ -33,9 +33,11 @@ default:
 
 variables:
   GIT_DEPTH: "0"
-  # Deploy tool: panix (github:mihakrumpestar/panix), pinned by tag. Bump
-  # together with the pin in shells/default.nix and the README commands.
-  PANIX: github:mihakrumpestar/panix/v0.12.0
+  # Deploy tool: panix (github:mihakrumpestar/panix), pinned by commit: no tag
+  # carries the periodic progress logging yet (upstream issue #37, fix
+  # 9b4e99c plus follow-up e1988d5 = v0.12.0 + 5 commits). Bump together with
+  # the pin in shells/default.nix and the README commands.
+  PANIX: github:mihakrumpestar/panix/e1988d5
   NIX_CONFIG: |
     experimental-features = nix-command flakes
     accept-flake-config = true
@@ -105,12 +107,13 @@ validate:
         echo "NIXOS_SSH_KEY_FILE not available on this pipeline type; skipping SSH pre-flight"
       fi
 
-# Build all host closures with pure panix. Console mode buffers each
-# command's output until it ends (upstream limitation in v0.12; plain nix
-# would stream but the fleet standardizes on panix), so live trace lines
-# appear at command granularity (machine / phase / command start+end).
-# Every job therefore also passes --log and uploads the panix log as an
-# artifact (kept on failure too) where the full per-command output lives.
+# Console mode logs a `workflow_progress` line every 10s with each machine's
+# phase, status, elapsed time and the tail of its running command output, so
+# the trace shows liveness during a long build (upstream #37; raise or zero the
+# interval with `flags.logging.progress_interval`). The per-command output
+# still only appears at `command_end`, so every job also passes --log and
+# uploads the panix log as an artifact (kept on failure too) where the full
+# output lives.
 .build:
   stage: build
   extends: .nix
