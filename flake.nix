@@ -95,6 +95,16 @@
       # Instantiate pkgs for use in CLI (nix build .#hello)
       nixpkgsFor = forAllSystems (system: import nixpkgs {
         inherit system;
+        # yt-dlp defaults to deno as its JavaScript runtime, and deno pulls rusty-v8, which
+        # fails to build from source (gn assertion) and has no substitute at the current
+        # channel head — it takes parabolic and mpv-with-scripts down with it. nodejs is a
+        # supported runtime and is cached. Global so every consumer picks it up; drop it
+        # once deno substitutes again at the pinned channel.
+        overlays = [
+          (final: prev: {
+            yt-dlp = prev.yt-dlp.override { jsRuntime = prev.nodejs; };
+          })
+        ];
         config = {
           allowUnfree = true;
           permittedInsecurePackages = [
