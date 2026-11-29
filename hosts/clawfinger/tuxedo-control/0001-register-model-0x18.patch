@@ -1,0 +1,35 @@
+Register clawfinger's board in the known-models registry.
+
+tuxedo-control refuses every fan/EC write on a model id that is not in
+KNOWN_MODELS, so without this the daemon runs read-only and the fan never
+changes. The probe on this machine reports model id 0x18, `tuxedo_io` 0.3.9,
+mode register 0x0751 = 0x00 (fan-ownership bit clear, manual fan OK),
+fans-off available, fans min speed 25 % and no performance profiles -- the same
+universal NB02 fan path (0xc8 scale) as the registered Gen9 entry.
+
+--- a/crates/tuxedoio/src/lib.rs
++++ b/crates/tuxedoio/src/lib.rs
+@@ -81,11 +81,18 @@
+ /// Registry of validated boards. `fan_max` is tied to `FAN_MAX` because the scaling helpers
+ /// (`pct_to_raw`/`raw_to_pct`) use that constant; a board with a different raw max must not
+ /// be added here until the scaling is made per-model.
+-pub const KNOWN_MODELS: &[KnownModel] = &[KnownModel {
+-    model_id: 0x1a,
+-    name: "InfinityBook Pro AMD Gen9 (GXxHRXx)",
+-    fan_max: FAN_MAX,
+-}];
++pub const KNOWN_MODELS: &[KnownModel] = &[
++    KnownModel {
++        model_id: 0x1a,
++        name: "InfinityBook Pro AMD Gen9 (GXxHRXx)",
++        fan_max: FAN_MAX,
++    },
++    KnownModel {
++        model_id: 0x18,
++        name: "InfinityBook Pro Gen8 MK1 (PH4PRX1/PH6PRX1)",
++        fan_max: FAN_MAX,
++    },
++];
+ 
+ /// Look up a validated board by model id; `None` means unsupported (run read-only).
+ pub fn known_model(model_id: i32) -> Option<&'static KnownModel> {
