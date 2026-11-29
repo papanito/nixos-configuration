@@ -116,21 +116,35 @@ Local workstation host (Tuxedo laptop, x86_64, GNOME/Wayland on Intel iGPU, libv
   redundancy — scrub detects checksum errors, restic restore is the repair path).
 - Power/fan policy is split between two non-overlapping owners; do not add a third
   (`tlp`, `tuned`, `auto-cpufreq` are asserted against by nixpkgs, and TCC's `tccd`
-  may never run beside `tailord` — both drive `/dev/tuxedo_io`):
+  and tuxedo-rs/`tailord` may never run beside `tuxedo-control` — all of them drive
+  `/dev/tuxedo_io`):
   - **power-profiles-daemon owns CPU policy.** Enabled by the GNOME desktop module
     (`services.power-profiles-daemon.enable` defaults to true there), so it must not
     be listed in `packages.nix` again. On this board it only drives intel_pstate EPP
     — there is no `/sys/firmware/acpi/platform_profile` (`PlatformDriver:
     placeholder`), so the GNOME power-mode slider cannot reach fans or TDP.
-  - **tailord owns the fan curve only.** `com.tux.Tailor.Performance` reports "No
-    performance profile handler available" on IBP1XI08MK1, so tailor never writes CPU
-    policy.
-- `power.nix` adds the AC/battery profile switch tailord lacks: a udev `power_supply`
-  event starts the oneshot `tailor-power-state.service`, which asks tailord for the
-  profile matching the AC state (`balanced` on AC, `quiet` on battery). Profile names
-  are tailor state in `/etc/tailord`, created in `tailor_gui`, not Nix; a missing
-  profile is logged (`logger -t tailor-power-state`) and skipped instead of failing
-  the unit. The udev rule matches `ATTR{type}=="Mains"`, never a firmware device name.
+  - **tuxedo-control owns the fan curve** (`hosts/clawfinger/tuxedo.nix`), running its
+    `Quiet` profile: 0 % up to 50 °C, 20 % at 51 °C, 33 % at 70 °C, 70 % at 85 °C, plus
+    its own floor from 75 °C (30 % at 75, 60 % at 85). The driver clamps sub-25 %
+    duties up (off below ~12 %), so under 50 °C the fan is effectively off-or-25 %;
+    above that the noise is thermal, not policy.
+  - **This board is registered by a repo patch, not upstream.** tuxedo-control refuses
+    every fan/EC write for model ids missing from its `KNOWN_MODELS` registry and then
+    runs read-only *silently*. `hosts/clawfinger/tuxedo-control/0001-register-model-0x18.patch`
+    (applied through `overrideAttrs`) adds model `0x18` — InfinityBook Pro Gen8 MK1,
+    `PH4PRX1/PH6PRX1`, NB02 universal fan path, `0x0751` bit `0x40` clear in probe. The
+    flake input is pinned to a rev, so the pin and that hunk move together; after a bump
+    re-run the registry grep under Verification.
+  - **No performance/TDP management:** the board reports `perf profiles avail = 0`, so
+    profile `perf` fields are inert here (tailord said the same: "No performance profile
+    handler available").
+  - **Keyboard: brightness only.** `keyboard.backlight.brightness = 2` on
+    `white:kbd_backlight` (max 2). tailord's colour cycle is gone; `/etc/tailord` stays on
+    disk untouched, so re-enabling tuxedo-rs restores the previous behaviour.
+- The Tailor AC/battery switch went with tailord (`power.nix` deleted): tuxedo-control has
+  no power-source trigger, so one profile runs on AC and battery alike. A battery profile
+  would have to drive the daemon's socket (`/run/tuxedo-control.sock`) — add it only if
+  that split is actually wanted.
 - FIDO unlock comes from `modules/solokey.nix` and is enabled **per service only**:
   `login` (GDM unlock/login, since `gdm-password` does `auth substack login`) and
   `polkit-1` (the `run0` prompt). Never set `security.pam.u2f.enable = true`: it
@@ -171,10 +185,12 @@ nix eval --json '.#nixosConfigurations.clawfinger.config.networking.firewall.int
 # Declared OpenSnitch rules resolve (126 entries; adb + keyguard allows present)
 nix eval --json '.#nixosConfigurations.clawfinger.config.services.opensnitch.rules' --apply 'r: builtins.attrNames r' \
   | tr ',' '\n' | grep -E 'allow-always-android-platform-tools-adb|allow-always-bin-keyguard-wrapped'
-# AC-state fan switch: unit exists, udev rule matches the Mains supply, script is syntax-clean
-nix eval '.#nixosConfigurations.clawfinger.config.systemd.services.tailor-power-state.serviceConfig.Type' # "oneshot"
-nix eval --raw '.#nixosConfigurations.clawfinger.config.services.udev.extraRules' | grep 'ATTR{type}=="Mains"'
-nix build '.#nixosConfigurations.clawfinger.config.systemd.services.tailor-power-state.serviceConfig.ExecStart'
+# Fan control: tuxedo-control is the only controller, and the board is in its registry
+nix eval --raw '.#nixosConfigurations.clawfinger.config.systemd.services.tuxedo-control.serviceConfig.ExecStart'
+nix eval --json '.#nixosConfigurations.clawfinger.config.systemd.services' --apply 's: builtins.hasAttr "tailord" s' # false
+out=$(nix build --no-link --print-out-paths '.#nixosConfigurations.clawfinger.config.services.tuxedo-control.package')
+grep -a -c 'InfinityBook Pro Gen8 MK1' "$out/bin/.tuxedo-controld-wrapped" # 1 — 0 means read-only mode
+nix eval --json '.#nixosConfigurations.clawfinger.config.boot.kernelModules' | grep -q tuxedo_io
 # FIDO is scoped: login + polkit-1 carry pam_u2f, nothing else does
 for s in login polkit-1 sshd cups runuser su gdm-launch-environment; do
   p=$(nix build ".#nixosConfigurations.clawfinger.config.environment.etc.\"pam.d/$s\".source" --no-link --print-out-paths)
@@ -196,7 +212,7 @@ call("assert allowList   ", {1: "example.com", 2: h, 3: [{1: "public-key", 2: cr
 PY
 ```
 
-After deploy + reboot: `/proc/cmdline` must contain `i915.enable_dc=0`; `journalctl -b | grep 'froze unit'` should show no user.slice freezing on suspend. After a switch (no reboot required): both `/sys/class/nvme/nvme*/device/power/control` must be `on` and `d3cold_allowed` must be `0`. After a plug/unplug: `journalctl -u tailor-power-state -t tailor-power-state` shows the selected profile or the "missing (create it in tailor_gui)" notice.
+After deploy + reboot: `/proc/cmdline` must contain `i915.enable_dc=0`; `journalctl -b | grep 'froze unit'` should show no user.slice freezing on suspend. After a switch (no reboot required): both `/sys/class/nvme/nvme*/device/power/control` must be `on` and `d3cold_allowed` must be `0`. After a switch: `journalctl -u tuxedo-control -b` logs model id `0x18` and must not say read-only, and `run0 tuxedo-prober info` shows a duty following the `Quiet` curve (0 % below 50 °C) instead of tailord's 76 % at 81 °C.
 
 ## Child DOX Index
 
