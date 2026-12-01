@@ -6,6 +6,7 @@
     ./users.nix
     ./hermes.nix
     ./gitlab-runner.nix
+    ./factory-sandbox.nix
   ];
 
   # envy17 was installed via nixos-anywhere without sops age keys on the

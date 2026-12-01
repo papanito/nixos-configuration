@@ -46,6 +46,19 @@
       CI_SERVER_TOKEN="${config.sops.placeholder.gitlab_runner_group_token}"
     '';
 
+    # Authentication token for the sandboxed factory runner
+    # (wyssmann/software-factory, tag: factory). Registered in GitLab as a
+    # project runner, locked to that project.
+    secrets.gitlab_runner_factory_token = {
+      sopsFile = ./secrets.yaml;
+      key = "gitlab_runner_factory_token";
+    };
+
+    templates."gitlab-runner-factory-env".content = ''
+      CI_SERVER_URL="https://gitlab.com";
+      CI_SERVER_TOKEN="${config.sops.placeholder.gitlab_runner_factory_token}"
+    '';
+
     # Secret containing Docker Hub authentication details (optional, but prevents rate limits)
     secrets.docker_hub_auth = {
       sopsFile = ./secrets.yaml;
@@ -123,10 +136,10 @@
   services.gitlab-runner = {
     enable = true;
 
-    # Three runner services: local-builder (1), nixos-deploy (2) and
-    # homelab-group (1). Keep the global limit at their sum so no runner
-    # starves on long-polling.
-    settings.concurrent = 4;
+    # Four runner services: local-builder (1), nixos-deploy (2),
+    # homelab-group (1) and factory (1). Keep the global limit at their sum
+    # so no runner starves on long-polling.
+    settings.concurrent = 5;
 
     # Packages placed on the PATH of shell-executor jobs. The module already
     # provides bash/coreutils; Nix, Git and SSH are needed by the
@@ -203,6 +216,25 @@
         };
         registrationFlags = [
           "--docker-network-mode=host"
+        ];
+      };
+
+      # Sandboxed runner for wyssmann/software-factory. No docker socket, no
+      # host networking: jobs join the dedicated `factory` bridge and leave it
+      # only through the SNI allowlist (factory-sandbox.nix). Tags live on the
+      # GitLab runner record (factory), not here.
+      factory = {
+        authenticationTokenConfigFile = config.sops.templates."gitlab-runner-factory-env".path;
+        executor = "docker";
+        dockerImage = "registry.gitlab.com/wyssmann/software-factory/runner:latest";
+        requestConcurrency = 1;
+        dockerPullPolicy = "if-not-present";
+        registrationFlags = [
+          "--docker-network-mode=factory"
+          "--docker-memory=6g"
+          "--docker-memory-swap=6g"
+          "--docker-memory-reservation=2g"
+          "--docker-cpus=3"
         ];
       };
     };
