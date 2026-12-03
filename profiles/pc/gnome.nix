@@ -64,6 +64,7 @@ in
       gnome-usage # A nice way to view information about use of system resources, like memory and disk space
       gnome-feeds # An RSS/Atom feed reader for GNOME
       loupe # Image viewer for GNOME
+      shotwell # Photo organizer
       gnome-tweaks
       denaro # Personal finance manager for GNOME
       nautilus-open-any-terminal
