@@ -57,10 +57,15 @@ in
       access_log off;
 
       map $ssl_preread_server_name $upstream {
-        gitlab.com          gitlab.com:443;
-        registry.gitlab.com registry.gitlab.com:443;
-        ollama.com          ollama.com:443;
-        default             127.0.0.1:9;
+        # ADR 0014: the module hosts each pilot's install step needs.
+        gitlab.com              gitlab.com:443;
+        registry.gitlab.com     registry.gitlab.com:443;
+        ollama.com              ollama.com:443;
+        proxy.golang.org        proxy.golang.org:443;
+        sum.golang.org          sum.golang.org:443;
+        storage.googleapis.com  storage.googleapis.com:443;
+        registry.npmjs.org      registry.npmjs.org:443;
+        default                 127.0.0.1:9;
       }
 
       server {
