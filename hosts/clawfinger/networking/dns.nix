@@ -50,7 +50,7 @@ in
 
           # Creates /var/lib/dnsmasq with correct ownership if it doesn't exist
           StateDirectory = "dnsmasq";
-          StateDirectoryMode = "0750";
+          StateDirectoryMode = lib.mkForce "0750";
 
           # Filesystem & State
           #ProtectSystem = "strict";

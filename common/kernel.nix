@@ -1,18 +1,19 @@
-{ config, ... }:
+{ config, lib, ... }:
 {
   security = {
      protectKernelImage = true;
 
      # force-enable the Page Table Isolation (PTI) Linux kernel feature
      forcePageTableIsolation = true;
-
-
-     # Disable unprivileged user namespaces, unless containers are enabled
-     unprivilegedUsernsClone = config.virtualisation.containers.enable;
   };
 
-   boot = {
-    kernel.sysctl = {
+  # Disable unprivileged user namespaces, unless containers are enabled.
+  # `security.unprivilegedUsernsClone` only toggled the Debian userns_clone
+  # patch and is gone since 26.11; the sysctl is the supported replacement.
+  boot = {
+    kernel.sysctl = lib.optionalAttrs (!config.virtualisation.containers.enable) {
+      "user.max_user_namespaces" = 0;
+    } // {
       "fs.suid_dumpable" = 0;
       # prevent pointer leaks
       "kernel.kptr_restrict" = 2;

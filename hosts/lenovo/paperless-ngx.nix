@@ -31,7 +31,7 @@
     domain = "paperless.home";
 
     # paperless-ngx 3.x from nixpkgs-unstable for the native AI features
-    # (PAPERLESS_AI_*, only available since v3.0). The 26.05 module drives this
+    # (PAPERLESS_AI_*, only available since v3.0). The 26.11 module drives this
     # package fine. Migrations to 3.x are one-way (must come from exactly
     # 2.20.15); every version bump of this package is a document-database
     # migration, so back up /var/lib/paperless/data before the deploy.
@@ -39,11 +39,9 @@
 
     # Secrets for paperless come from the per-host sops file. paperless-ngx 3.x
     # hard-requires PAPERLESS_SECRET_KEY for EVERY entrypoint (web pre-start
-    # migrations, celery beat, consumer), but the 26.05 module only exports it
-    # inside the web server's main script — the same module loads
-    # environmentFile for all units, so the env file below feeds the other
-    # two. The 26.05 web unit's inline-generated key is unified with this
-    # value via the tmpfiles C+ seed (see below).
+    # migrations, celery beat, consumer). The 26.11 module loads this
+    # environmentFile into every unit, so one key covers all of them; the
+    # generated key file stays empty because the variable is already set.
     environmentFile = config.sops.templates."paperless-keys.env".path;
 
     settings = {
@@ -57,9 +55,8 @@
       # UMASK 0027 allows the group to read/list, but keeps 'others' blocked.
       PAPERLESS_UMASK = "0027";
 
-      # The 26.05 module sets PAPERLESS_NLTK_DIR from package.nltkDataDir,
-      # which the 3.x package no longer defines (v3 dropped NLTK). Must stay
-      # false or the whole config fails to evaluate.
+      # paperless-ngx 3.x dropped NLTK; the module no longer derives
+      # PAPERLESS_NLTK_DIR from the package, and the setting keeps it off.
       PAPERLESS_ENABLE_NLTK = false;
 
       # --- Native AI (paperless-ngx 3.x), LLM at ollama.com cloud ---
@@ -86,14 +83,9 @@
     paperless-consumer.after = ["var-lib-paperless.mount"];
     paperless-web.after = ["var-lib-paperless.mount"];
 
-    # The 26.05 module predates paperless AI and never sets TIKTOKEN_CACHE_DIR;
-    # llama-index then downloads the cl100k tokenizer and tries to write it into
-    # the read-only nix store (HTTP 500 on every AI call). The 3.x package ships
-    # a pre-seeded cache — point every paperless entrypoint at it (what the
-    # unstable module does).
-    paperless-web.environment.TIKTOKEN_CACHE_DIR = config.services.paperless.package.tiktokenCacheDir;
-    paperless-consumer.environment.TIKTOKEN_CACHE_DIR = config.services.paperless.package.tiktokenCacheDir;
-    paperless-scheduler.environment.TIKTOKEN_CACHE_DIR = config.services.paperless.package.tiktokenCacheDir;
+    # TIKTOKEN_CACHE_DIR comes from the module: with PAPERLESS_AI_ENABLED it
+    # points every unit at package.tiktokenCacheDir, so llama-index does not
+    # fetch the tokenizer into the read-only store.
   };
 
   networking.firewall.allowedTCPPorts = [ 58080 ];
@@ -119,20 +111,7 @@
     group = "paperless";
     mode = "0400";
   };
-  # Raw copy of the secret, seeded into the key file the 26.05 module's web
-  # unit reads (its generator script stops when the file already exists).
-  sops.templates."paperless-secret-key" = {
-    content = "${config.sops.placeholder.paperless_secret_key}\n";
-    owner = "paperless";
-    group = "paperless";
-    mode = "0400";
-  };
-
   systemd.tmpfiles.rules = [
-    # Seed the web unit's key file with the sops value (C+ overwrites the file
-    # the old generation's web unit generated). Processed before the units
-    # start on switch/boot.
-    "C+ /var/lib/paperless/nixos-paperless-secret-key 0400 paperless paperless - ${config.sops.templates."paperless-secret-key".path}"
     # Type | Path | Mode | User | Group | Age | Argument
     "d /var/lib/paperless 0750 paperless paperless -"
     "d /var/lib/paperless/media/documents 0750 paperless paperless -"

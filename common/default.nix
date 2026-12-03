@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ ... }:
 {
   imports = [
     ./networking
@@ -22,8 +22,5 @@
     consoleLogLevel = 3;
   };
 
-  security.wrappers = {
-    fusermount.source = "${pkgs.fuse}/bin/fusermount";
-  };
   services.fwupd.enable = true;
 }

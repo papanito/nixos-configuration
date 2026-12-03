@@ -15,7 +15,7 @@
   };
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     disko.url = "github:nix-community/disko";
     terranix.url = "github:terranix/terranix";
@@ -65,7 +65,7 @@
     };
 
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -90,7 +90,7 @@
       supportedSystems = [ "x86_64-linux" "aarch64-linux" ];
       forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
       pkgs-unstable = nixpkgs-unstable.legacyPackages."x86_64-linux";
-      nixosVersion = "26.05";
+      nixosVersion = "26.11";
 
       # Instantiate pkgs for use in CLI (nix build .#hello)
       nixpkgsFor = forAllSystems (system: import nixpkgs {
@@ -108,18 +108,12 @@
         config = {
           allowUnfree = true;
           permittedInsecurePackages = [
-            "electron-39.8.10"
             # glances hard-depends on python-jose, which the current nixpkgs
             # flags with CVE-2026-120459. Pinned to unblock the toplevel build
             # (glances is a system monitor in profiles/pc/default.nix); drop
-            # glances or bump the name when nixpkgs fixes/renames it.
-            "python3.13-python-jose-3.5.0"
-            # collabora-desktop (profiles/pc/office.nix) is built against
-            # libreoffice 25.04.9.2, which nixpkgs flags (CVE-2026-104692,
-            # 26.2 EOL note). The 2026-11-21 CI flake-lock update surfaced
-            # it; permit until collabora-desktop moves to a non-flagged
-            # libreoffice in nixpkgs.
-            "libreoffice-25.04.9.2-2"
+            # glances or bump the name when nixpkgs fixes/renames it. The name
+            # carries the interpreter version, so a Python bump renames it.
+            "python3.14-python-jose-3.5.0"
           ];
         };
       });

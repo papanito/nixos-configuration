@@ -63,13 +63,11 @@ in
       gedit # text editor
       gnome-usage # A nice way to view information about use of system resources, like memory and disk space
       gnome-feeds # An RSS/Atom feed reader for GNOME
-      gnome-photos # Access, organize and share your photos
+      loupe # Image viewer for GNOME
       gnome-tweaks
-      gnomecast # A native Linux GUI for Chromecasting local files
       denaro # Personal finance manager for GNOME
       nautilus-open-any-terminal
       gnomeExtensions.appindicator
-      gnomeExtensions.task-widget
       #gnomeExtensions.sermon # SerMon: an extension for monitoring and managing systemd services, cron jobs, docker and podman containers
       gnome-browser-connector # Native host connector for the GNOME Shell browser extension
       libgtop

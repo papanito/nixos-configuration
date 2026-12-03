@@ -1,8 +1,8 @@
 { lib, config, pkgs, version, ... }:
 {
-  services.journald.extraConfig = ''
-    SystemMaxUse=2G
-  '';
+  services.journald.settings.Journal = {
+    SystemMaxUse = "2G";
+  };
 
   # Do not disable systemd-coredump: with it off, kernel.core_pattern falls
   # back to the literal `core`, so every crash drops an uncapped core.<pid>
