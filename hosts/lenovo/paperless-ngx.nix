@@ -52,7 +52,7 @@
       # then derives ALLOWED_HOSTS from that hostname plus localhost only —
       # every other Host header is rejected with 400 (the mobile app's
       # lenovo.tail6fda3.ts.net:58080 was refused that way).
-      PAPERLESS_ALLOWED_HOSTS = "10.0.0.61,lenovo.tail6fda3.ts.net,paperless.home";
+      PAPERLESS_ALLOWED_HOSTS = "10.0.0.61,100.74.28.115,lenovo.tail6fda3.ts.net,paperless.home";
       # Same access paths, for browser sessions posting through the Tailscale
       # name (the module only adds the PAPERLESS_URL origin).
       PAPERLESS_CSRF_TRUSTED_ORIGINS = "http://10.0.0.61:58080,http://lenovo.tail6fda3.ts.net:58080";
