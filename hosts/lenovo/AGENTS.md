@@ -13,7 +13,7 @@ Server host running the household document pipeline: paperless-ngx (`paperless-n
 
 ## Local Contracts
 
-- paperless serves on 10.0.0.61:58080 (`paperless.home`), firewall-opened; data lives under `/var/lib/paperless` (SQLite).
+- paperless serves on 10.0.0.61:58080 (`paperless.home`), firewall-opened; data lives under `/var/lib/paperless` (SQLite). Clients (mobile app, browsers) use `http://lenovo.tail6fda3.ts.net:58080` over Tailscale or the LAN address; every access path must be listed in `PAPERLESS_ALLOWED_HOSTS` (and the browser origins in `PAPERLESS_CSRF_TRUSTED_ORIGINS`) because the module derives them from `domain` only and Django answers 400 to any other `Host`.
 - Document content is sent to `ollama.com` while AI features are on; RAG/chat embeddings run locally through the huggingface backend (`paraphrase-multilingual-MiniLM-L12-v2`), so the first index build downloads that model from huggingface.co.
 - `user.max_user_namespaces = 0` (`common/kernel.nix`) forbids user namespaces fleet-wide, so the paperless and redis units must keep `PrivateUsers = false` (`paperless-ngx.nix` overrides the module's `PrivateUsers=yes`). With the namespace request in place every unit dies at step USER (status 217) and the deploy aborts with exit 4.
 - clawfinger's restic does NOT cover `/var/lib/paperless` here — before any paperless version bump, back up `/var/lib/paperless/data` on the host itself.

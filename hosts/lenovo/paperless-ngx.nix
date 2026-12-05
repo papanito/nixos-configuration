@@ -47,6 +47,15 @@
     settings = {
       PAPERLESS_OCR_LANGUAGE = "deu+eng";
       PAPERLESS_TIME_ZONE = "Europe/Zurich";
+      # Clients reach paperless by LAN address, Tailscale MagicDNS name and
+      # `domain`. The module sets PAPERLESS_URL from `domain`, and paperless
+      # then derives ALLOWED_HOSTS from that hostname plus localhost only —
+      # every other Host header is rejected with 400 (the mobile app's
+      # lenovo.tail6fda3.ts.net:58080 was refused that way).
+      PAPERLESS_ALLOWED_HOSTS = "10.0.0.61,lenovo.tail6fda3.ts.net,paperless.home";
+      # Same access paths, for browser sessions posting through the Tailscale
+      # name (the module only adds the PAPERLESS_URL origin).
+      PAPERLESS_CSRF_TRUSTED_ORIGINS = "http://10.0.0.61:58080,http://lenovo.tail6fda3.ts.net:58080";
       # v3 deprecated single-brace placeholders; the admin UI now shows the
       # same warning. Only affects newly consumed documents.
       PAPERLESS_FILENAME_FORMAT = "{{ document_type }}/{{ correspondent }}/{{ created_year }}/{{ correspondent }}_{{ created_year }}{{ created_month }}{{ created_day }}_{{ title }}";
