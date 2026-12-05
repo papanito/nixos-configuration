@@ -1,4 +1,4 @@
-{ config, pkgs, pkgs-unstable, ... }:
+{ config, lib, pkgs, pkgs-unstable, ... }:
 
 {
   users.users.paperless = {
@@ -86,7 +86,13 @@
     # TIKTOKEN_CACHE_DIR comes from the module: with PAPERLESS_AI_ENABLED it
     # points every unit at package.tiktokenCacheDir, so llama-index does not
     # fetch the tokenizer into the read-only store.
-  };
+  } // lib.genAttrs
+    [ "paperless-web" "paperless-scheduler" "paperless-task-queue" "paperless-consumer" "redis-paperless" ]
+    # common/kernel.nix sets user.max_user_namespaces=0, so systemd cannot
+    # create the namespace PrivateUsers=yes asks for: every unit dies at step
+    # USER (status 217) and the deploy aborts with exit 4. Keep the namespaces
+    # off and the rest of the unit hardening intact.
+    (_: { serviceConfig.PrivateUsers = lib.mkForce false; });
 
   networking.firewall.allowedTCPPorts = [ 58080 ];
 
