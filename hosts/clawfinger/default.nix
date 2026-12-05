@@ -11,7 +11,6 @@
     ./security.nix
     ./users.nix
     ./virtualization.nix
-    ./nix-cleanup.nix
   ];
 
   services.logind.settings.Login = {

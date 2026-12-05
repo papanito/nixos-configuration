@@ -3,8 +3,10 @@
   imports = [
     ./networking
     ./console.nix
+    ./docker-cleanup.nix
     ./packages.nix
     ./nix.nix
+    ./nix-cleanup.nix
     ./kernel.nix
     ./sops.nix
     ./security
