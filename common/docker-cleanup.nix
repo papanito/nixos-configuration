@@ -7,13 +7,16 @@
 #
 # Volumes are deliberately never pruned: they can hold service data, and the
 # reclaimable volume bytes are small next to the image and build-cache gain.
+# Networks are never pruned either, and `docker system prune` is not used: it
+# removes unused networks, and the factory runner attaches every sandboxed job
+# to a named bridge that has no containers between jobs (2026-12-06).
 let
   docker = config.virtualisation.docker.package;
   cleanupScript = pkgs.writeShellScript "docker-cleanup" ''
     set -u
     export PATH="${lib.makeBinPath [ docker pkgs.coreutils ]}"
-    # stopped containers and unused networks
-    docker system prune --force
+    # stopped containers only
+    docker container prune --force
     # images no container references, once they are three days old: a CI job
     # re-pulls what it needs, and the window keeps a day of rebuilds warm
     docker image prune --all --force --filter until=72h
