@@ -4,6 +4,35 @@ let
   subnet = "172.31.0.0/24";
   gateway = "172.31.0.1";
   proxyPort = 8443;
+
+  # Idempotent: creates the bridge only when it is missing, adds each egress
+  # rule only when it is absent. Run at boot and, through the timer below,
+  # whenever something has had time to take them away again.
+  sandboxScript = pkgs.writeShellScript "factory-sandbox" ''
+    set -eu
+
+    created=
+    if ! docker network inspect factory >/dev/null 2>&1; then
+      docker network create --driver bridge --subnet ${subnet} --gateway ${gateway} factory
+      created=1
+    fi
+
+    # Port 443 leaves the subnet only towards the SNI allowlist below.
+    iptables -t nat -C PREROUTING -s ${subnet} -p tcp --dport 443 \
+      -j REDIRECT --to-ports ${toString proxyPort} 2>/dev/null || \
+    iptables -t nat -A PREROUTING -s ${subnet} -p tcp --dport 443 \
+      -j REDIRECT --to-ports ${toString proxyPort}
+
+    # Everything else the subnet tries to route is dropped, including the
+    # LAN and other docker networks.
+    iptables -C DOCKER-USER -s ${subnet} -j DROP 2>/dev/null || \
+      iptables -I DOCKER-USER -s ${subnet} -j DROP
+
+    # The proxy listens on the bridge gateway, so a recreated bridge is the one
+    # moment its socket may need to bind again. try-restart is a no-op at boot,
+    # where the unit has not started yet.
+    [ -z "$created" ] || systemctl try-restart factory-sni-proxy.service
+  '';
 in
 {
   # The factory runner's jobs join their own bridge. It exists so egress can be
@@ -14,31 +43,43 @@ in
     wantedBy = [ "multi-user.target" ];
     after = [ "docker.service" "firewall.service" ];
     requires = [ "docker.service" ];
-    path = [ pkgs.docker pkgs.iptables ];
+    path = [ pkgs.docker pkgs.iptables pkgs.systemd ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
     };
-    script = ''
-      docker network inspect factory >/dev/null 2>&1 || \
-        docker network create --driver bridge --subnet ${subnet} --gateway ${gateway} factory
-
-      # Port 443 leaves the subnet only towards the SNI allowlist below.
-      iptables -t nat -C PREROUTING -s ${subnet} -p tcp --dport 443 \
-        -j REDIRECT --to-ports ${toString proxyPort} 2>/dev/null || \
-      iptables -t nat -A PREROUTING -s ${subnet} -p tcp --dport 443 \
-        -j REDIRECT --to-ports ${toString proxyPort}
-
-      # Everything else the subnet tries to route is dropped, including the
-      # LAN and other docker networks.
-      iptables -C DOCKER-USER -s ${subnet} -j DROP 2>/dev/null || \
-        iptables -I DOCKER-USER -s ${subnet} -j DROP
-    '';
+    script = "${sandboxScript}";
     preStop = ''
       iptables -t nat -D PREROUTING -s ${subnet} -p tcp --dport 443 \
         -j REDIRECT --to-ports ${toString proxyPort} 2>/dev/null || true
       iptables -D DOCKER-USER -s ${subnet} -j DROP 2>/dev/null || true
     '';
+  };
+
+  # Boot-only was not enough. Docker keeps a network across a restart but not
+  # across a prune, and a firewall reload drops the rules, while
+  # `RemainAfterExit` keeps this unit reporting "active (exited)" and nothing
+  # runs the script again. On 2026-12-06 the daily docker cleanup removed the
+  # bridge and every factory job failed with "network factory not found" for
+  # hours. Re-assert from a timer; the script is idempotent, so a run with
+  # nothing to do costs one `docker network inspect` and two `iptables -C`.
+  systemd.services.factory-sandbox-assert = {
+    description = "Re-assert the factory sandbox network and egress rules";
+    after = [ "docker.service" "firewall.service" ];
+    requires = [ "docker.service" ];
+    path = [ pkgs.docker pkgs.iptables pkgs.systemd ];
+    serviceConfig = {
+      Type = "oneshot";
+    };
+    script = "${sandboxScript}";
+  };
+
+  systemd.timers.factory-sandbox-assert = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "*:0/10";
+      Persistent = false;
+    };
   };
 
   # SNI allowlist: the TLS handshake is passed through untouched, so there is
