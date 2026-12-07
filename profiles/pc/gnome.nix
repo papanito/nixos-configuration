@@ -66,6 +66,7 @@ in
       loupe # Image viewer for GNOME
       shotwell # Photo organizer
       gnome-tweaks
+      gnome-extension-manager # Browse, install and update extensions from extensions.gnome.org
       denaro # Personal finance manager for GNOME
       nautilus-open-any-terminal
       gnomeExtensions.appindicator
