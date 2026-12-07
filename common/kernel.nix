@@ -62,10 +62,13 @@
       "debugfs=off"
       # certain exploits cause an "oops", this makes the kernel panic if an "oops" occurs
       "oops=panic"
-      # only alows kernel modules that have been signed with a valid key to be loaded
-      # making it harder to load malicious kernel modules
-      # can make VirtualBox or Nvidia drivers unusable
-      "module.sig_enforce=1"
+      # No "module.sig_enforce=1": since 26.11 the kernel builds with
+      # CONFIG_MODULE_SIG_ALL=y but CONFIG_MODULE_SIG_KEY="" and
+      # CONFIG_SYSTEM_TRUSTED_KEYS="", so every module carries an empty
+      # signature and enforcement rejects all of them. The initrd then loads
+      # neither nvme nor usbhid, the LUKS devices never appear and the
+      # passphrase prompt is never reached (kernel 7.3.5 had
+      # CONFIG_MODULE_SIG unset, which is why the parameter looked harmless).
       # prevents user space code excalation
       "lockdown=confidentiality"
       # "rd.udev.log_level=3"

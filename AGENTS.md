@@ -122,6 +122,11 @@ When the user requests a durable behavior change, record it here or in the relev
 
 - bootvine (`bootvine` flake input, enabled by `common/bootvine.nix`) runs on every non-RPi host. `flake.nix` imports its NixOS module and that file only when `isRpi` is false; rpi4-a is deliberately excluded, so do not move the enablement into `common/default.nix` or `profiles/servers` (both also evaluate for RPi).
 
+### Kernel hardening
+
+- `common/kernel.nix` must not set `module.sig_enforce=1` again. Since 26.11 the kernel builds with `CONFIG_MODULE_SIG_ALL=y` but `CONFIG_MODULE_SIG_KEY=""` and `CONFIG_SYSTEM_TRUSTED_KEYS=""`, so nixpkgs modules carry an empty signature (`modinfo` shows `sig_id: PKCS#7` with blank `signer`/`sig_key`) and enforcement rejects **every** module: generation 850 on clawfinger loaded neither `nvme` nor `usbhid`, never reached the LUKS prompt and dropped into emergency mode. On 26.05 the parameter was inert only because 7.3.x before 7.3.7 had `CONFIG_MODULE_SIG` unset. Restoring the hardening means building and signing modules with a key of our own, not adding the boot parameter back.
+- `boot.kernelParams` is evaluated without building: `nix eval --raw '.#nixosConfigurations.<host>.config.boot.kernelParams' --apply 'p: builtins.concatStringsSep " " p'`. Compare the generated kernel config when a channel bump changes module handling: `config.boot.kernelPackages.kernel.config` carries the `CONFIG_MODULE_SIG*`/`CONFIG_SYSTEM_TRUSTED_KEYS` values.
+
 ### Tailscale
 
 - `common/tailscale.nix`, imported by `common/default.nix`, enables `tailscaled` on every host (clawfinger, envy, envy17, lenovo, rpi4-a). Do not re-enable it per host or in `profiles/*`.
