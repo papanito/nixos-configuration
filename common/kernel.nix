@@ -62,15 +62,17 @@
       "debugfs=off"
       # certain exploits cause an "oops", this makes the kernel panic if an "oops" occurs
       "oops=panic"
-      # No "module.sig_enforce=1": since 26.11 the kernel builds with
-      # CONFIG_MODULE_SIG_ALL=y but CONFIG_MODULE_SIG_KEY="" and
-      # CONFIG_SYSTEM_TRUSTED_KEYS="", so every module carries an empty
-      # signature and enforcement rejects all of them. The initrd then loads
-      # neither nvme nor usbhid, the LUKS devices never appear and the
-      # passphrase prompt is never reached (kernel 7.3.5 had
-      # CONFIG_MODULE_SIG unset, which is why the parameter looked harmless).
-      # prevents user space code excalation
-      "lockdown=confidentiality"
+      # Neither "module.sig_enforce=1" nor "lockdown=confidentiality" belongs
+      # here: since 26.11 the kernel builds with CONFIG_MODULE_SIG_ALL=y but
+      # CONFIG_MODULE_SIG_KEY="" and CONFIG_SYSTEM_TRUSTED_KEYS="", so nixpkgs
+      # modules carry an empty signature. Both parameters make the kernel
+      # refuse every module that fails verification (lockdown blocks module
+      # signatures at every level from integrity upwards). The initrd then
+      # loads neither nvme nor usbhid, the LUKS devices never appear and the
+      # passphrase prompt is never reached. Kernels before 7.3.7 had
+      # CONFIG_MODULE_SIG unset, so both parameters only looked harmless.
+      # Bring them back only together with a kernel that signs its modules
+      # with a key of our own and has that key enrolled.
       # "rd.udev.log_level=3"
       # "udev.log_priority=3"
     ];
