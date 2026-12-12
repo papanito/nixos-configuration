@@ -44,4 +44,40 @@ in
       Environment = "HOME=/var/lib/paperless";
     };
   };
+
+  # After repeated 502/ECONNRESET answers from the printer the listener stops
+  # polling while the npx wrapper keeps the process alive, so Restart=always
+  # never fires. A stalled loop does no I/O at all; a healthy one polls the
+  # printer continuously, so an unchanged rchar over a minute means it is wedged.
+  systemd.services.hp-push-scan-watchdog = {
+    description = "Restart the HP scan listener when its poll loop stalls";
+    path = with pkgs; [ coreutils curl gawk ];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      # Nothing to restart while the printer itself is unreachable.
+      curl -sS -m 3 -o /dev/null http://${printer_ip}:8080/Scan/Status || exit 0
+
+      cgroup=/sys/fs/cgroup/system.slice/hp-push-scan.service
+      rchar() {
+        total=0
+        for pid in $(cat "$cgroup/cgroup.procs" 2>/dev/null); do
+          [ -r "/proc/$pid/io" ] && total=$((total + $(awk '/^rchar/{print $2}' "/proc/$pid/io")))
+        done
+        echo "$total"
+      }
+
+      before=$(rchar)
+      sleep 60
+      after=$(rchar)
+      if [ "$before" = "$after" ]; then
+        echo "poll loop stalled (rchar unchanged at $before), restarting hp-push-scan"
+        ${config.systemd.package}/bin/systemctl restart hp-push-scan.service
+      fi
+    '';
+  };
+
+  systemd.timers.hp-push-scan-watchdog = {
+    wantedBy = [ "timers.target" ];
+    timerConfig.OnCalendar = "*-*-* *:0/5:00";
+  };
 }
