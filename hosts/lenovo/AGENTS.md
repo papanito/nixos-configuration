@@ -7,7 +7,7 @@ Server host running the household document pipeline: paperless-ngx (`paperless-n
 ## Ownership
 
 - Deployed with panix from the deploy host: `nix develop --command panix deploy -t lenovo` (fleet in `panix.yml`; see root AGENTS.md deployment rules). Merges to `main` deploy it via the `deploy:x86` CI job.
-- `paperless-ngx.nix` owns the paperless service account, AI settings, and the sops secret/templates for the AI key. `fileserver.nix` owns only the consume-area rsync service.
+- `paperless-ngx.nix` owns the paperless service account, AI settings, and the sops secret/templates for the AI key. `fileserver.nix` owns the paperless ingest path into the host: the `hp-push-scan` listener (HP "Scan to Computer" push via `node-hp-scan-to adf-autoscan` into `/var/lib/paperless/consume`) and its `hp-push-scan-watchdog` timer, which restarts the listener when its poll loop stalls (it does no I/O while wedged, so an unchanged `rchar` over a minute is the trigger; a healthy listener polls continuously).
 - The AI API key lives in this host's own sops file: `sops hosts/lenovo/secrets.yaml` (creation rule in the repo root `.sops.yaml`; key `paperless_ai_api_key`, encrypted to both admins + `server_lenovo`). It ships with an empty placeholder value — set the real key before relying on AI.
 - The 3.x paperless package comes from `pkgs-unstable.paperless-ngx`; contract details (version coupling, `PAPERLESS_ENABLE_NLTK = false`, one-way migrations, sops key) are documented in the root AGENTS.md *Package pins* section — keep the two in sync.
 
@@ -16,6 +16,8 @@ Server host running the household document pipeline: paperless-ngx (`paperless-n
 - paperless serves on 10.0.0.61:58080 (`paperless.home`), firewall-opened; data lives under `/var/lib/paperless` (SQLite). Clients (mobile app, browsers) use `http://lenovo.tail6fda3.ts.net:58080` over Tailscale or the LAN address; every access path must be listed in `PAPERLESS_ALLOWED_HOSTS` (and the browser origins in `PAPERLESS_CSRF_TRUSTED_ORIGINS`) because the module derives them from `domain` only and Django answers 400 to any other `Host`.
 - Document content is sent to `ollama.com` while AI features are on; RAG/chat embeddings run locally through the huggingface backend (`paraphrase-multilingual-MiniLM-L12-v2`), so the first index build downloads that model from huggingface.co.
 - `user.max_user_namespaces = 0` (`common/kernel.nix`) forbids user namespaces fleet-wide, so the paperless and redis units must keep `PrivateUsers = false` (`paperless-ngx.nix` overrides the module's `PrivateUsers=yes`). With the namespace request in place every unit dies at step USER (status 217) and the deploy aborts with exit 4.
+- `paperless-task-queue` and `paperless-web` also need `MemoryDenyWriteExecute = false`. torch (the `huggingface` embedding backend) asks for a writable-and-executable mapping for its kernels; with the flag on, the mapping is refused and llama-index reports `RuntimeError: could not create a primitive` from `transformers/activations.py`, so `update_document_in_llm_index` fails for every document while filing, OCR and search stay fine. Both overrides are `lib.mkMerge`d in `paperless-ngx.nix` — a plain `//` on the unit attrsets silently drops the `PrivateUsers` override for the units listed in both.
+- The `huggingface` embedding model must stay usable in the unit sandbox: `/dev/shm` (3.9 GiB, plenty) is not the limit here, and `PrivateDevices`, `PrivateTmp`, `SystemCallFilter` and `ProtectProc` were each ruled out by bisection (2026-12-12).
 - clawfinger's restic does NOT cover `/var/lib/paperless` here — before any paperless version bump, back up `/var/lib/paperless/data` on the host itself.
 
 ## Work Guidance
@@ -26,7 +28,17 @@ Server host running the household document pipeline: paperless-ngx (`paperless-n
 ## Verification
 
 - `nix eval .#nixosConfigurations.lenovo.config.services.paperless.package.version` (expects 3.4.2 or newer).
+- Unit overrides survived the merge (both must be `false` for the two AI units, `PrivateUsers=false` for all five):
+  ```sh
+  nix eval --json .#nixosConfigurations.lenovo.config.systemd.services.paperless-task-queue.serviceConfig \
+    --apply 'c: { PrivateUsers = c.PrivateUsers; MDWE = c.MemoryDenyWriteExecute; }'
+  ```
 - After deploy: `systemctl status paperless-web` on lenovo; AI suggestions in the web UI; document chat answers with source-document links.
+- LLM index works in the sandbox (must finish without `could not create a primitive`):
+  ```sh
+  sudo -u paperless /run/current-system/sw/bin/paperless-ngx document_llmindex update
+  journalctl -u paperless-task-queue --since today | grep -c "could not create a primitive"   # 0
+  ```
 
 ## Child DOX Index
 
