@@ -95,13 +95,23 @@
     # TIKTOKEN_CACHE_DIR comes from the module: with PAPERLESS_AI_ENABLED it
     # points every unit at package.tiktokenCacheDir, so llama-index does not
     # fetch the tokenizer into the read-only store.
-  } // lib.genAttrs
-    [ "paperless-web" "paperless-scheduler" "paperless-task-queue" "paperless-consumer" "redis-paperless" ]
-    # common/kernel.nix sets user.max_user_namespaces=0, so systemd cannot
-    # create the namespace PrivateUsers=yes asks for: every unit dies at step
-    # USER (status 217) and the deploy aborts with exit 4. Keep the namespaces
-    # off and the rest of the unit hardening intact.
-    (_: { serviceConfig.PrivateUsers = lib.mkForce false; });
+  } // lib.mkMerge [
+    (lib.genAttrs
+      [ "paperless-web" "paperless-scheduler" "paperless-task-queue" "paperless-consumer" "redis-paperless" ]
+      # common/kernel.nix sets user.max_user_namespaces=0, so systemd cannot
+      # create the namespace PrivateUsers=yes asks for: every unit dies at step
+      # USER (status 217) and the deploy aborts with exit 4. Keep the namespaces
+      # off and the rest of the unit hardening intact.
+      (_: { serviceConfig.PrivateUsers = lib.mkForce false; }))
+
+    # torch (the huggingface embedding backend) needs a writable-and-executable
+    # mapping for its kernels. With MemoryDenyWriteExecute the mapping is
+    # refused and llama-index surfaces it as "could not create a primitive",
+    # so update_document_in_llm_index fails for every document.
+    (lib.genAttrs
+      [ "paperless-task-queue" "paperless-web" ]
+      (_: { serviceConfig.MemoryDenyWriteExecute = lib.mkForce false; }))
+  ];
 
   networking.firewall.allowedTCPPorts = [ 58080 ];
 
