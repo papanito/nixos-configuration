@@ -19,6 +19,12 @@ Local workstation host (Tuxedo laptop, x86_64, GNOME/Wayland on Intel iGPU, libv
   ```sh
   run0 nixos-rebuild switch --flake .#clawfinger
   ```
+- panix re-authenticates several times per run (inspect, `nix copy`, each activation step) through its own ControlMaster, which expires after `ControlPersist=60`; the keyguard agent then refuses the fresh signature with `signing failed … agent refused operation` / `Permission denied (publickey)`. Hold the master open for the run and close it afterwards:
+  ```sh
+  ssh -o ControlMaster=yes -o ControlPath=~/.cache/panix/ssh/%C -o ControlPersist=1800 -fN <ip>
+  nix develop --command panix deploy -t <host>
+  ssh -O exit -o ControlPath=~/.cache/panix/ssh/%C <ip>
+  ```
 - Kernel parameter changes require a reboot after the switch to take effect.
 
 ### Privilege escalation
@@ -75,6 +81,27 @@ Local workstation host (Tuxedo laptop, x86_64, GNOME/Wayland on Intel iGPU, libv
 - `networking/default.nix` allows TCP 6768 only on `tailscale0` for direct Orca Mobile
   pairing; do not expose it globally. Desktop Orca owns the listener, so do not start a
   second `orca serve` for the same profile.
+
+### DNS resolver stack and Tailscale
+
+- clawfinger does not run `systemd-resolved` (`services.resolved.enable = false`) and has
+  `networking.resolvconf.enable = false`, NetworkManager `dns = "none"`. Resolution is
+  `dnscrypt-proxy` on `127.0.0.1:53`; `dnsmasq` on `127.0.0.1:5353` serves only the
+  `.calico`/`.cluster`/`.envoy` names for the kind cluster. All of it lives in
+  `networking/dns.nix`.
+- That stack cannot accept Tailscale's DNS rewrite: `tailscaled` updates the system
+  resolver through `resolvconf`, finds the `systemd` shim in `PATH`, and fails with
+  `resolvconf: option '-i' requires an argument` (visible as
+  `tailscale status` → "failed to fetch the DNS configuration of your device").
+  `networking/dns.nix` therefore sets `services.tailscale.extraSetFlags = [ "--accept-dns=false" ]`
+  for this host only; MagicDNS is deliberately off.
+- Fleet names resolve through dnscrypt **cloaking** rules
+  (`environment.etc."cloaking-rules.txt"`), a static `<name>.tail6fda3.ts.net` → `100.x`
+  map. Re-check the map when a node is re-added to the tailnet; `dnscrypt-proxy` carries a
+  `restartTriggers` entry on that file so activation reloads it.
+- Never re-enable resolved or resolvconf to make MagicDNS work: tailscaled would write a
+  resolver into a chain dnscrypt owns, and the whole local stack depends on
+  `127.0.0.1:53` being dnscrypt.
 
 ## Work Guidance
 
@@ -182,6 +209,13 @@ nix eval '.#nixosConfigurations.clawfinger.config.nix.settings.cores' # must be 
 nix eval --raw '.#nixosConfigurations.clawfinger.config.services.udev.extraRules' | grep DRIVER
 # Orca Mobile is exposed only through Tailscale
 nix eval --json '.#nixosConfigurations.clawfinger.config.networking.firewall.interfaces.tailscale0.allowedTCPPorts' # must be [6768]
+# Tailnet names come from dnscrypt cloaking; tailscaled must not manage DNS here
+nix eval --raw '.#nixosConfigurations.clawfinger.config.systemd.services.tailscaled-set.script' # --accept-dns=false
+nix eval --raw '.#nixosConfigurations.clawfinger.config.environment.etc."cloaking-rules.txt".text'
+nix eval --json '.#nixosConfigurations.clawfinger.config.systemd.services.dnscrypt-proxy.restartTriggers' # must list etc-cloaking-rules.txt
+# After a switch: names resolve, and the status health check is silent
+dig +short envy.tail6fda3.ts.net @127.0.0.1
+tailscale status | sed -n '/Health check/,$p'
 # Declared OpenSnitch rules resolve (126 entries; adb + keyguard allows present)
 nix eval --json '.#nixosConfigurations.clawfinger.config.services.opensnitch.rules' --apply 'r: builtins.attrNames r' \
   | tr ',' '\n' | grep -E 'allow-always-android-platform-tools-adb|allow-always-bin-keyguard-wrapped'
