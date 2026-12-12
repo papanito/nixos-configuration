@@ -29,6 +29,7 @@ Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners use
   ```sh
   ssh nixos@10.0.0.12 'sudo systemctl restart gitlab-runner'
   ```
+- Those flags do not survive a nixpkgs bump: the switch stops `gitlab-runner` as part of a broad transaction (logind, polkit, udisks2, `local-fs.target`/`remote-fs.target`), and the deploy job dies with it (2026-12-10 and 2026-12-12, issue #3). `Restart=` cannot recover that, so `gitlab-runner-recover.service` + `.timer` (every 2 minutes) start the runner when it is not active. It skips while a `switch-to-configuration` process runs and honours `/run/gitlab-runner-hold` — `sudo touch` that before a deliberate stop, `sudo rm` afterwards. Check with `systemctl list-timers gitlab-runner-recover` and `journalctl -u gitlab-runner-recover`.
 
 ### CI credentials
 
