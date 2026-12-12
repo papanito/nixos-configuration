@@ -132,6 +132,37 @@
     stopIfChanged = false;
   };
 
+  # The switch that deploys envy17 stops gitlab-runner under the job that runs
+  # it, and systemd does not restart a unit it was told to stop, so Restart=
+  # cannot help (issue #3). Put it back from a timer instead: touch
+  # /run/gitlab-runner-hold to stop the watchdog from fighting a manual stop.
+  systemd.services.gitlab-runner-recover = {
+    description = "Start the GitLab Runner when it was left stopped";
+    path = with pkgs; [ procps systemd ];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      if [ -e /run/gitlab-runner-hold ]; then
+        echo "hold file present, not touching gitlab-runner"
+        exit 0
+      fi
+      if systemctl is-active --quiet gitlab-runner.service; then
+        exit 0
+      fi
+      if pgrep -f switch-to-configuration > /dev/null; then
+        echo "activation in progress, leaving gitlab-runner alone"
+        exit 0
+      fi
+      echo "gitlab-runner.service is not active, starting it"
+      systemctl reset-failed gitlab-runner.service || true
+      systemctl start gitlab-runner.service
+    '';
+  };
+
+  systemd.timers.gitlab-runner-recover = {
+    wantedBy = [ "timers.target" ];
+    timerConfig.OnCalendar = "*-*-* *:0/2:00";
+  };
+
   # Configure the GitLab Runner service
   services.gitlab-runner = {
     enable = true;
