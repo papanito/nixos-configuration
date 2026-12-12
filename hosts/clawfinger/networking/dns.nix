@@ -88,7 +88,15 @@ in
           ExecStartPre = "${pkgs.bash}/bin/bash -c '${pkgs.iproute2}/bin/ip addr show lo | grep -q 127.0.0.2 && exit 0 || true'";
         };
       };
+      # Tailnet names for the fleet; MagicDNS itself is unused here because
+      # tailscaled's DNS updates target resolvconf, which this host does not run.
       environment.etc."cloaking-rules.txt".text = ''
+        clawfinger.tail6fda3.ts.net      100.121.224.88
+        envy.tail6fda3.ts.net            100.84.162.30
+        envy17.tail6fda3.ts.net          100.77.170.127
+        lenovo.tail6fda3.ts.net          100.74.28.115
+        rpi4-a.tail6fda3.ts.net          100.97.183.102
+        sonataarctica.tail6fda3.ts.net   100.123.237.121
       '';
       # Enable networking
       networking = {
@@ -130,6 +138,10 @@ in
       };
       services.resolved.enable = false;
 
+      # tailscaled configures DNS through resolvconf, which belongs to the
+      # dnscrypt stack here; without resolved that update always fails.
+      services.tailscale.extraSetFlags = [ "--accept-dns=false" ];
+
       boot.kernel.sysctl = {
         "net.ipv4.ip_forward" = 1;
         "net.ipv4.ip_unprivileged_port_start" = 0;
@@ -139,6 +151,10 @@ in
     (lib.mkIf (!isRpi) {
       services.dnscrypt-proxy = dnscryptSettings;
       systemd.services.dnscrypt-proxy.serviceConfig.StateDirectory = "dnscrypt-proxy";
+      # Cloaking rules are read at startup only; reload them on activation.
+      systemd.services.dnscrypt-proxy.restartTriggers = [
+        config.environment.etc."cloaking-rules.txt".source
+      ];
     })
 
     # --- ARM: Uses 'dnscrypt2-proxy' ---
