@@ -110,15 +110,16 @@ in
     };
   };
 
-  # The hand-off command triggers immediately; this timer only catches state
-  # the human changed in GitLab (a triage answer, a manual label). Five minutes
-  # matches docs/operations.md in wyssmann/software-factory.
+  # A phase job wakes the conductor itself when it hands over, so this timer is
+  # a dead-man switch for what no job can see: an answer typed into GitLab, a
+  # label set by hand, a phase that died after moving its label. Fifteen minutes
+  # matches docs/operations.md in wyssmann/software-factory (ADR 0021).
   systemd.timers.factory-wake = {
-    description = "Wake the software-factory conductor every five minutes";
+    description = "Wake the software-factory conductor every fifteen minutes";
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnBootSec = "2min";
-      OnUnitActiveSec = "5min";
+      OnBootSec = "5min";
+      OnUnitActiveSec = "15min";
       AccuracySec = "30s";
     };
   };
