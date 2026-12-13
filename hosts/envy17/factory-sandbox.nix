@@ -29,9 +29,21 @@ let
       iptables -I DOCKER-USER -s ${subnet} -j DROP
 
     # The proxy listens on the bridge gateway, so a recreated bridge is the one
-    # moment its socket may need to bind again. try-restart is a no-op at boot,
-    # where the unit has not started yet.
-    [ -z "$created" ] || systemctl try-restart factory-sni-proxy.service
+    # moment its socket may need to bind again: restart, because the address it
+    # bound is gone. Otherwise only start it, which is a no-op while it runs.
+    #
+    # Start matters because an interrupted switch leaves it stopped: the switch
+    # stops every unit, then restarts gitlab-runner and kills the job that is
+    # deploying. The rules above survive that, so only the proxy is missing and
+    # every factory job fails at its clone with "Failed to connect to
+    # gitlab.com:443 after 3 ms: Could not connect to server" (2026-12-13).
+    # --no-block, because the proxy requires this unit: waiting for it here
+    # would wait for ourselves.
+    if [ -n "$created" ]; then
+      systemctl --no-block restart factory-sni-proxy.service
+    else
+      systemctl --no-block start factory-sni-proxy.service
+    fi
   '';
 in
 {
