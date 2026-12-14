@@ -49,22 +49,23 @@
   # Enable Docker (required for the Docker executor)
   virtualisation.docker.enable = true;
 
+  # Shell jobs run through a login shell, so their PATH comes from the system
+  # profile — not from the runner daemon's PATH (`extraPackages`). git, nix and
+  # ssh must therefore be installed system-wide, as on envy17.
+  environment.systemPackages = with pkgs; [
+    curl
+    git
+    jq
+    nix
+    openssh
+  ];
+
   # Configure the GitLab Runner service
   services.gitlab-runner = {
     enable = true;
 
     # local-builder (docker) plus the envy17 deploy runner (shell).
     settings.concurrent = 2;
-
-    # Shell jobs need their own nix/git/ssh; the deploy job fetches panix with
-    # `nix run` and pushes to the hosts with the CI key.
-    extraPackages = with pkgs; [
-      curl
-      git
-      jq
-      nix
-      openssh
-    ];
 
     services = {
       # You can name this anything (e.g., "my-local-runner")
