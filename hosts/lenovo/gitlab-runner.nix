@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, pkgs, lib, ... }:
 
 {
   sops = {
@@ -12,9 +12,24 @@
       mode = "0400";
     };
 
+    # Project runner (papanito/nixos-configuration, tag deploy-envy17) that
+    # deploys envy17 from here: activating envy17 stops its own runner, so that
+    # job must not run on envy17 (issue #3).
+    secrets.gitlab_runner_deploy_token = {
+      sopsFile = ./secrets.yaml;
+      key = "gitlab_runner_deploy_token";
+      owner = "gitlab-runner";
+      mode = "0400";
+    };
+
     templates."gitlab-runner-env".content = ''
       CI_SERVER_URL="https://gitlab.com";
       CI_SERVER_TOKEN="${config.sops.placeholder.gitlab_runner_token}"
+    '';
+
+    templates."gitlab-runner-deploy-env".content = ''
+      CI_SERVER_URL="https://gitlab.com";
+      CI_SERVER_TOKEN="${config.sops.placeholder.gitlab_runner_deploy_token}"
     '';
   };
 
@@ -37,6 +52,20 @@
   # Configure the GitLab Runner service
   services.gitlab-runner = {
     enable = true;
+
+    # local-builder (docker) plus the envy17 deploy runner (shell).
+    settings.concurrent = 2;
+
+    # Shell jobs need their own nix/git/ssh; the deploy job fetches panix with
+    # `nix run` and pushes to the hosts with the CI key.
+    extraPackages = with pkgs; [
+      curl
+      git
+      jq
+      nix
+      openssh
+    ];
+
     services = {
       # You can name this anything (e.g., "my-local-runner")
       local-builder = {
@@ -58,7 +87,17 @@
         # Fallback to local image cache if upstream registry throws 50x / rate limit
         dockerPullPolicy = "if-not-present";
       };
+
+      deploy-envy17 = {
+        authenticationTokenConfigFile = config.sops.templates."gitlab-runner-deploy-env".path;
+        executor = "shell";
+        requestConcurrency = 1;
+      };
     };
   };
+
+  # The flake's nixConfig and the pipeline's NIX_CONFIG set restricted options
+  # (extra-platforms, accept-flake-config); without trust nix ignores them.
+  nix.settings.trusted-users = lib.mkAfter [ "gitlab-runner" ];
 
 }
