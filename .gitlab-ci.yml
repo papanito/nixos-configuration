@@ -16,15 +16,16 @@
 # project (Settings > CI/CD > Token Access / Pipelines for merge requests),
 # otherwise a shell runner would execute untrusted code on envy17.
 #
-# Deploys are split into `deploy:x86` (envy, lenovo, envy17) and
-# `deploy:rpi4` (rpi4-a) so the Pi can be skipped independently.
-# On a manual web pipeline both jobs are manual.
+# Deploys are split into `deploy:x86` (envy, lenovo), `deploy:envy17` (envy17,
+# run from lenovo) and `deploy:rpi4` (rpi4-a) so the Pi can be skipped
+# independently. On a manual web pipeline every deploy job is manual.
 
 stages:
   - validate
   - build
   - update
   - deploy
+  - deploy-envy17
 
 default:
   tags:
@@ -359,7 +360,7 @@ cleanup:
   after_script:
     - rm -f "$HOME/.ssh/id_ed25519"
 
-# Non-Raspberry-Pi hosts: envy and lenovo first, the runner host envy17 last.
+# envy and lenovo, both deployed from the envy17 runner.
 # Automatic on main; manual on a web pipeline (run only this to skip rpi4-a).
 deploy:x86:
   extends: .deploy
@@ -375,6 +376,25 @@ deploy:x86:
 
       nix run "$PANIX" -- deploy -t envy --output-mode console --require-all-success
       nix run "$PANIX" -- deploy -t lenovo --output-mode console --require-all-success
+
+# envy17 runs after the other x86 hosts and from lenovo's runner: activating
+# envy17 stops its own gitlab-runner, which turns a job running there into
+# runner_interrupted (issue #3). The tag exists only on lenovo.
+deploy:envy17:
+  extends: .deploy
+  stage: deploy-envy17
+  tags:
+    - deploy-envy17
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+  script:
+    - |
+      set -eu
+      cleanup() { rm -f "$HOME/.ssh/id_ed25519"; }
+      trap cleanup EXIT
+
       nix run "$PANIX" -- deploy -t envy17 --output-mode console --require-all-success
 
 # Raspberry Pi host. Separate job so it can be skipped independently.
