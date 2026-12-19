@@ -1,0 +1,47 @@
+--- a/src/paperless_ai/base_model.py
++++ b/src/paperless_ai/base_model.py
+@@ -62,7 +62,7 @@
+             "available tag. Align each name by position with tag_ids."
+         ),
+     )
+-    tag_ids: list[int] = Field(
++    tag_ids: list[int | None] = Field(
+         default_factory=list,
+         max_length=MAX_EXISTING_IDS,
+         description=(
+@@ -91,7 +91,7 @@
+             "with correspondent_ids."
+         ),
+     )
+-    correspondent_ids: list[int] = Field(
++    correspondent_ids: list[int | None] = Field(
+         default_factory=list,
+         max_length=MAX_SINGLE_VALUE_NAMES,
+         description=(
+@@ -120,7 +120,7 @@
+             "document_type_ids."
+         ),
+     )
+-    document_type_ids: list[int] = Field(
++    document_type_ids: list[int | None] = Field(
+         default_factory=list,
+         max_length=MAX_SINGLE_VALUE_NAMES,
+         description=(
+@@ -149,7 +149,7 @@
+             "with storage_path_ids."
+         ),
+     )
+-    storage_path_ids: list[int] = Field(
++    storage_path_ids: list[int | None] = Field(
+         default_factory=list,
+         max_length=MAX_SINGLE_VALUE_NAMES,
+         description=(
+@@ -222,7 +222,7 @@
+     def _choice(
+         names: list[str],
+         matched_names: list[str],
+-        ids: list[int],
++        ids: list[int | None],
+         category: str,
+     ) -> TaxonomyChoiceDict:
+         remaining_names = [name for name in names if name.strip()]

@@ -46,10 +46,17 @@
     # "<Dokumenttyp> <Kennung>". postPatch keeps it off src, so the cached
     # passthru.frontend build is reused; tests are skipped because only prompt
     # text changes.
+    #
+    # 0002 accepts null in the four *_ids arrays: the model sometimes reconciles
+    # its own suggestions against the candidate list as [null, null], upstream
+    # types them list[int], and pydantic then rejects the whole answer, which
+    # views.py reports as a misleading 400 "Invalid AI configuration". The
+    # consuming zip already skips ids that are not in the allowlist.
     package = pkgs-unstable.paperless-ngx.overrideAttrs (old: {
       doCheck = false;
       postPatch = (old.postPatch or "") + ''
         patch -p1 < ${./paperless-ai/0001-title-convention.patch}
+        patch -p1 < ${./paperless-ai/0002-tolerant-candidate-ids.patch}
       '';
     });
 
@@ -93,6 +100,10 @@
       PAPERLESS_AI_LLM_ENDPOINT = "https://ollama.com/v1";
       PAPERLESS_AI_LLM_MODEL = "gemma4:31b";
       PAPERLESS_AI_LLM_OUTPUT_LANGUAGE = "German";
+      # Sampling off: at the default 0.1 the model occasionally emitted null
+      # candidate IDs (see the 0002 patch on the package), and suggestion runs
+      # should be reproducible for the same document.
+      PAPERLESS_AI_LLM_EXTRA_PARAMS = ''{"temperature": 0}'';
 
       # Chat/RAG needs an embedding backend; ollama.com's cloud catalog has no
       # embedding model, so embeddings run locally. Default MiniLM is

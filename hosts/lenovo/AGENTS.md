@@ -21,6 +21,7 @@ Server host running the household document pipeline: paperless-ngx (`paperless-n
 - The `huggingface` embedding model must stay usable in the unit sandbox: `/dev/shm` (3.9 GiB, plenty) is not the limit here, and `PrivateDevices`, `PrivateTmp`, `SystemCallFilter` and `ProtectProc` were each ruled out by bisection (2026-12-12).
 - clawfinger's restic does NOT cover `/var/lib/paperless` here — before any paperless version bump, back up `/var/lib/paperless/data` on the host itself.
 - Title suggestions come from a patched upstream prompt. `src/paperless_ai/prompts/classification.j2` is the only place the model is told what a title is; it offers no setting for extra instructions (`PAPERLESS_AI_LLM_EXTRA_PARAMS` forwards decode params such as `temperature` only), and the UI's *Application configuration* page writes the DB `ApplicationConfiguration` row — env-set fields render with "set externally" and stay empty. `hosts/lenovo/paperless-ai/0001-title-convention.patch` replaces the single line `- title: a short descriptive title` with the house rule `<Dokumenttyp> <Kennung>` plus examples from the archive. It is applied in `postPatch` over `overrideAttrs`, so `finalAttrs.src` and therefore the cached `passthru.frontend` derivation are untouched; `doCheck = false` skips the upstream test suite for what is prompt text only. If upstream rewords that line the build fails at `patch -p1` instead of shipping the old prompt silently — re-cut the patch from the new upstream file on every version bump.
+- `hosts/lenovo/paperless-ai/0002-tolerant-candidate-ids.patch` relaxes the four `*_ids` schema fields to `list[int | None]`. The model sometimes answers the reconciliation step with `[null, null]`, upstream types those lists `list[int]`, and pydantic then rejects the whole answer — which `documents/views.py` reports as a misleading `400 {"ai": ["Invalid AI configuration."]}`. The consuming zip already drops ids outside the candidate allowlist, so nulls are simply skipped. `PAPERLESS_AI_LLM_EXTRA_PARAMS = '{"temperature": 0}'` keeps runs reproducible; it is not a substitute for the patch.
 
 ## Work Guidance
 
@@ -35,6 +36,7 @@ Server host running the household document pipeline: paperless-ngx (`paperless-n
   ```sh
   out=$(nix build --no-link --print-out-paths '.#nixosConfigurations.lenovo.config.services.paperless.package')
   grep -c 'house convention' "$out/lib/paperless-ngx/src/paperless_ai/prompts/classification.j2"   # 1
+  grep -c 'int | None' "$out/lib/paperless-ngx/src/paperless_ai/base_model.py"                    # 5
   ```
 - Unit overrides survived the merge (both must be `false` for the two AI units, `PrivateUsers=false` for all five):
   ```sh
