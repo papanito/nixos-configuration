@@ -28,6 +28,25 @@
         filtering_enabled = true;
         whitelist_enabled = true;
 
+        # Service and host names for LAN clients (AdGuard is their resolver).
+        # The module merges these into the state file at every start and the
+        # Nix list wins, so this is the place to add records — a rewrite
+        # added only in the UI's Filters -> DNS rewrites page is replaced.
+        rewrites = [
+          { domain = "paperless.home"; answer = "10.0.0.61"; enabled = true; }
+          { domain = "jellyfin.home"; answer = "10.0.0.10"; enabled = true; }
+          { domain = "homeassistant.home"; answer = "10.0.0.10"; enabled = true; }
+          { domain = "ha.home"; answer = "10.0.0.10"; enabled = true; }
+          { domain = "adguard.home"; answer = "10.0.0.10"; enabled = true; }
+          { domain = "envy.home"; answer = "10.0.0.10"; enabled = true; }
+          { domain = "envy17.home"; answer = "10.0.0.12"; enabled = true; }
+          { domain = "lenovo.home"; answer = "10.0.0.61"; enabled = true; }
+          { domain = "rpi4-a.home"; answer = "10.0.0.11"; enabled = true; }
+          # Hermes binds the tailscale0 address only, so the answer is the
+          # tailnet IP: works from tailnet clients, not from LAN-only ones.
+          { domain = "hermes.home"; answer = "100.77.170.127"; enabled = true; }
+        ];
+
         parental_enabled = false;  # Parental control-based DNS requests filtering.
         safe_search = {
           enabled = true;  # Enforcing "Safe search" option for search engines, when possible.
