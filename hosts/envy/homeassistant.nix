@@ -12,6 +12,14 @@
   # /var/lib/hass/.storage, which the restic /var/lib backup covers.
   services.home-assistant = {
     enable = true;
+    extraComponents = [
+      "default_config"
+      "met"
+      "esphome"
+      # Philips Hue (aiohue); without it the UI shows
+      # "Config flow could not be loaded: Invalid handler specified".
+      "hue"
+    ];
     config = {
       default_config = { };
       homeassistant.name = "Home";
