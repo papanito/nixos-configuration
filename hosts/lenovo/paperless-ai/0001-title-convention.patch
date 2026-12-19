@@ -1,0 +1,17 @@
+--- a/src/paperless_ai/prompts/classification.j2
++++ b/src/paperless_ai/prompts/classification.j2
+@@ -5,7 +5,13 @@
+ 
+ {% endif %}
+ Analyze the following document and fill in these fields:
+-- title: a short descriptive title
++- title: a short descriptive title in German, following the house convention
++  "<Dokumenttyp> <Kennung>": start with the document type (e.g. Rechnung,
++  Kündigung, Police, Antrag), then the reference, invoice or policy number
++  exactly as printed on the document. Never use the file name, underscores or
++  snake_case, a bare number without a type, an English word, or a leading date.
++  Examples: "Rechnung 5265349850", "Kündigung der Versicherungspolice
++  Z753624484", "Rechnung C - 2. Mahnung".
+ - tags: topic labels for what the document is about
+ - correspondents: the person, institution or company the document is from, or was sent to
+ - document_types: what kind of document it is, e.g. invoice, contract, letter

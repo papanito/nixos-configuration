@@ -35,7 +35,23 @@
     # package fine. Migrations to 3.x are one-way (must come from exactly
     # 2.20.15); every version bump of this package is a document-database
     # migration, so back up /var/lib/paperless/data before the deploy.
-    package = pkgs-unstable.paperless-ngx;
+    #
+    # Title suggestions are steered by a prompt patch. Upstream's
+    # src/paperless_ai/prompts/classification.j2 asks only for "a short
+    # descriptive title" and offers no setting for extra instructions
+    # (PAPERLESS_AI_LLM_EXTRA_PARAMS only forwards decode params), so the
+    # archive collected file-name-shaped titles ("cloudflare-invoice-…",
+    # "PDF-Doc_22.10.2026", "2106716559_statement_…") that the RAG context then
+    # fed back to the model. The patch adds the house rule
+    # "<Dokumenttyp> <Kennung>". postPatch keeps it off src, so the cached
+    # passthru.frontend build is reused; tests are skipped because only prompt
+    # text changes.
+    package = pkgs-unstable.paperless-ngx.overrideAttrs (old: {
+      doCheck = false;
+      postPatch = (old.postPatch or "") + ''
+        patch -p1 < ${./paperless-ai/0001-title-convention.patch}
+      '';
+    });
 
     # Secrets for paperless come from the per-host sops file. paperless-ngx 3.x
     # hard-requires PAPERLESS_SECRET_KEY for EVERY entrypoint (web pre-start

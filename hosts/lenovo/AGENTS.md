@@ -20,15 +20,22 @@ Server host running the household document pipeline: paperless-ngx (`paperless-n
 - `paperless-task-queue` and `paperless-web` also need `MemoryDenyWriteExecute = false`. torch (the `huggingface` embedding backend) asks for a writable-and-executable mapping for its kernels; with the flag on, the mapping is refused and llama-index reports `RuntimeError: could not create a primitive` from `transformers/activations.py`, so `update_document_in_llm_index` fails for every document while filing, OCR and search stay fine. Both overrides are `lib.mkMerge`d in `paperless-ngx.nix` — a plain `//` on the unit attrsets silently drops the `PrivateUsers` override for the units listed in both.
 - The `huggingface` embedding model must stay usable in the unit sandbox: `/dev/shm` (3.9 GiB, plenty) is not the limit here, and `PrivateDevices`, `PrivateTmp`, `SystemCallFilter` and `ProtectProc` were each ruled out by bisection (2026-12-12).
 - clawfinger's restic does NOT cover `/var/lib/paperless` here — before any paperless version bump, back up `/var/lib/paperless/data` on the host itself.
+- Title suggestions come from a patched upstream prompt. `src/paperless_ai/prompts/classification.j2` is the only place the model is told what a title is; it offers no setting for extra instructions (`PAPERLESS_AI_LLM_EXTRA_PARAMS` forwards decode params such as `temperature` only), and the UI's *Application configuration* page writes the DB `ApplicationConfiguration` row — env-set fields render with "set externally" and stay empty. `hosts/lenovo/paperless-ai/0001-title-convention.patch` replaces the single line `- title: a short descriptive title` with the house rule `<Dokumenttyp> <Kennung>` plus examples from the archive. It is applied in `postPatch` over `overrideAttrs`, so `finalAttrs.src` and therefore the cached `passthru.frontend` derivation are untouched; `doCheck = false` skips the upstream test suite for what is prompt text only. If upstream rewords that line the build fails at `patch -p1` instead of shipping the old prompt silently — re-cut the patch from the new upstream file on every version bump.
 
 ## Work Guidance
 
 - Changing AI settings only needs `PAPERLESS_AI_*` entries in `services.paperless.settings`; the API key stays environment-only (`environmentFile`), never inline.
+- Title wording is not a setting: edit `hosts/lenovo/paperless-ai/0001-title-convention.patch` (rule text and examples), never the UI's config page and never `PAPERLESS_AI_LLM_EXTRA_PARAMS`. Keep the examples German and archive-shaped, since the RAG context feeds the titles of five similar documents back into the same prompt.
 - After changing the embedding model, rebuild the index once: `paperless-ngx-manage document_llmindex rebuild` as the `paperless` user on lenovo (the nightly cron also refreshes it).
 
 ## Verification
 
 - `nix eval .#nixosConfigurations.lenovo.config.services.paperless.package.version` (expects 3.4.2 or newer).
+- Title-convention patch landed in the built package and still matches upstream's template:
+  ```sh
+  out=$(nix build --no-link --print-out-paths '.#nixosConfigurations.lenovo.config.services.paperless.package')
+  grep -c 'house convention' "$out/lib/paperless-ngx/src/paperless_ai/prompts/classification.j2"   # 1
+  ```
 - Unit overrides survived the merge (both must be `false` for the two AI units, `PrivateUsers=false` for all five):
   ```sh
   nix eval --json .#nixosConfigurations.lenovo.config.systemd.services.paperless-task-queue.serviceConfig \
