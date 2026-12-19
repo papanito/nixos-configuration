@@ -156,6 +156,10 @@ When the user requests a durable behavior change, record it here or in the relev
   `~/.watchmanconfig` would turn `$HOME` into a `watch-project` root — do not add
   one.
 
+### Backups
+
+- Every new service must be covered by restic before it ships. `profiles/servers/restic.nix` backs up `/var/lib` per server host to `b2:papanito-backup-private:/<host>` daily, so state under `/var/lib` is covered by default — check the service's state directory actually lives there and is not caught by the excludes (`nixos`, `systemd`, `*log`, `Network*`). State elsewhere (or a large disposable cache that should stay out of the backup) needs an explicit `paths`/`exclude` entry in that file. Name the covered path in the host `AGENTS.md` so the next change can tell whether it is still true.
+
 ### Core dumps
 
 - Never set `systemd.coredump.enable = false`: it makes nixpkgs fall back to `kernel.core_pattern = core`, so crashes dump uncapped `core.<pid>` files into whatever CWD the process had. `common/systemd.nix` keeps coredump enabled with capped external storage (`Storage=external`, `ProcessSizeMax=2G`, `MaxUse=5G`, `KeepFree=1G`), so dumps land in `/var/lib/systemd/coredump` and `coredumpctl` works.
