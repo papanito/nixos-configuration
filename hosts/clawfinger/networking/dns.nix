@@ -90,6 +90,9 @@ in
       };
       # Tailnet names for the fleet; MagicDNS itself is unused here because
       # tailscaled's DNS updates target resolvconf, which this host does not run.
+      # Service names mirror the AdGuard rewrites on envy (LAN answers), so
+      # the same URLs work here; hermes points at the tailnet IP because the
+      # dashboard binds tailscale0 only.
       environment.etc."cloaking-rules.txt".text = ''
         clawfinger.tail6fda3.ts.net      100.121.224.88
         envy.tail6fda3.ts.net            100.84.162.30
@@ -97,6 +100,16 @@ in
         lenovo.tail6fda3.ts.net          100.74.28.115
         rpi4-a.tail6fda3.ts.net          100.97.183.102
         sonataarctica.tail6fda3.ts.net   100.123.237.121
+        paperless.home                   10.0.0.61
+        jellyfin.home                    10.0.0.10
+        homeassistant.home               10.0.0.10
+        ha.home                          10.0.0.10
+        adguard.home                     10.0.0.10
+        envy.home                        10.0.0.10
+        envy17.home                      10.0.0.12
+        lenovo.home                      10.0.0.61
+        rpi4-a.home                      10.0.0.11
+        hermes.home                      100.77.170.127
       '';
       # Enable networking
       networking = {

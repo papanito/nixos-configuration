@@ -97,7 +97,10 @@ Local workstation host (Tuxedo laptop, x86_64, GNOME/Wayland on Intel iGPU, libv
   for this host only; MagicDNS is deliberately off.
 - Fleet names resolve through dnscrypt **cloaking** rules
   (`environment.etc."cloaking-rules.txt"`), a static `<name>.tail6fda3.ts.net` → `100.x`
-  map. Re-check the map when a node is re-added to the tailnet; `dnscrypt-proxy` carries a
+  map plus the service names that mirror the AdGuard rewrites on envy
+  (`paperless.home`, `jellyfin.home`, `homeassistant.home`, `adguard.home`, `<host>.home`,
+  `hermes.home` → tailnet IP). Re-check the tailnet map when a node is re-added, and
+  update the service list together with `hosts/envy/adguard.nix`; `dnscrypt-proxy` carries a
   `restartTriggers` entry on that file so activation reloads it.
 - Never re-enable resolved or resolvconf to make MagicDNS work: tailscaled would write a
   resolver into a chain dnscrypt owns, and the whole local stack depends on
