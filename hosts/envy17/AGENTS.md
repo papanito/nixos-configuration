@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners used by CI, including the shell runner for the `nixos-configuration` flake-update/Panix pipeline, and the hermes-agent chat service (Google Chat bot via NousResearch/hermes-agent).
+Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners used by CI, including the shell runner for the `nixos-configuration` flake-update/Panix pipeline, and the hermes-agent service (headless agent driven by the `hermes` CLI, the tailnet-only dashboard backend, and the paperless archive exposed as MCP tools).
 
 ## Ownership
 
@@ -11,7 +11,7 @@ Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners use
 - Runner auth tokens: `hosts/envy17/secrets.yaml` (`gitlab_runner_token`, `gitlab_runner_nixos_token`).
 - Pipeline definition: `.gitlab-ci.yml` at the repository root.
 - Hermes-agent configuration: `hosts/envy17/hermes.nix` (enabled via `default.nix` imports).
-- Hermes credential: `hosts/envy17/secrets.yaml` (`hermes_env`) holds the provider API keys (OpenRouter, Ollama Cloud, Nous Portal). `hosts/envy17/gcp-config.json` is unused since Google Chat support was removed.
+- Hermes credential: `hosts/envy17/secrets.yaml` (`hermes_env`) holds the provider API keys (OpenRouter, Ollama Cloud, Nous Portal) and `PAPERLESS_TOKEN`, the paperless API token the MCP server reads. `hosts/envy17/gcp-config.json` is unused since Google Chat support was removed.
 
 ## Local Contracts
 
@@ -59,6 +59,9 @@ Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners use
   - `nous-portal` (Nous Portal / Hermes Cloud inference API) — declared in `settings.providers.nous-portal` (`base_url` `https://inference-api.nousresearch.com/v1`, `key_env: NOUS_PORTAL_API_KEY`); OpenRouter-style model ids; an API key bills Portal credits pay-as-you-go (plan-included usage only via OAuth, not used here).
   - Switch per session with `/model` or `--provider <name>`; changing the default means `settings.model = { provider = ...; default = ...; }` in `hermes.nix`.
 - The service runs headless; the `nixos` user (group `hermes`) drives it with hermes CLI commands against `/var/lib/hermes`.
+- Paperless archive as MCP tools: `services.hermes-agent.mcpServers.paperless` runs `pkgs.uv` `uvx mcp-server-paperless==0.6.1` as a stdio child of the gateway against `http://10.0.0.61:58080` (lenovo). The command is an **absolute store path**: a bare `uvx` in `command:` is replaced by Hermes's own package-manager copy, which it downloads as a generic dynamically linked binary that this host cannot execute (`staged entry failed verification … exited 127`). For the same reason `UV_PYTHON_DOWNLOADS = "never"` plus `UV_PYTHON` pin the Nix interpreter, and `extraPackages` carries `pkgs.uv` and `pkgs.python314` into the closure. The first start installs the release and its wheels from PyPI into `/var/lib/hermes/.cache/uv`; a failed connect is non-fatal and appears in the startup summary in the journal. `PAPERLESS_MCP_READ_ONLY = "true"` offers only the 12 tools that change nothing (search, read, thumbnails, downloads, paperless AI); do not drop it — the archive is the household record. Tools register as `mcp_paperless_*`.
+- `PAPERLESS_TOKEN` is referenced from the Nix config as `${PAPERLESS_TOKEN}` and interpolated at connect time from `$HERMES_HOME/.env`, so the secret lives only in the sops blob. While the value is empty (it ships that way) the gateway logs `Failed to connect to MCP server 'paperless' … invalid configuration: PAPERLESS_TOKEN: Field required` and parks the server; an empty env value counts as missing, so the placeholder itself never reaches paperless. Set it with `sops hosts/envy17/secrets.yaml`, redeploy, and restart the gateway (`sudo systemctl restart hermes-agent` — an MCP-only config change does not restart the unit).
+- The paperless MCP server keeps no state of its own; only the uv cache under `/var/lib/hermes/.cache/uv`, already inside the `/var/lib` restic backup (`profiles/servers/restic.nix`).
 - Keep `/var/lib/hermes` and `/var/lib/hermes/.hermes` group-read-only (`0750`): hermes-agent's gateway control discovery rejects a group-writable `HERMES_HOME` when the group has another member (`nixos` is in `hermes`), so the gateway owner is unreachable and Ares fails (2026-12-19: connection up, writes refused). tmpfiles alone does **not** hold the mode — the module's own `hermes-agent-setup` activation script runs `install -d -m 2770` / `chmod 2770` on both directories at every switch ("group access by hostUsers") and wins over the tmpfiles queue, which is how the `beca0a2` fix silently reverted at the next deploy. The authority is `system.activationScripts.hermes-home-group-read-only` in `hermes.nix`, ordered `lib.stringAfter [ "hermes-agent-setup" ]`; the tmpfiles rules stay for the boot case. Live repair without a deploy: `sudo systemd-tmpfiles --create --prefix=/var/lib/hermes` (the `z` rules are not duplicates). The module exposes no option for the mode, so do not "fix" this by removing the activation script or by taking `nixos` out of the `hermes` group.
 
 ## Work Guidance
@@ -74,8 +77,10 @@ ssh nixos@10.0.0.12 'systemctl status gitlab-runner'
 ssh nixos@10.0.0.12 'systemctl show -p DynamicUser -p User gitlab-runner'
 ssh nixos@10.0.0.12 'systemctl status hermes-agent'
 ssh nixos@10.0.0.12 'systemd-cat --journal-match,_SYSTEMD_UNIT=hermes-agent.service -n 50'
-ssh nixos@10.0.0.12 'stat -c "%a %n" /var/lib/hermes /var/lib/hermes/.hermes'   # must be 750, not 2770
+ssh nixos@10.0.0.12 'stat -c "%a %n" /var/lib/hermes /var/lib/hermes/.hermes'   # group-writable (2770) breaks Ares; 2750/0700 is the healthy state
 ssh nixos@10.0.0.12 'systemctl is-active hermes-backend; ss -ltn | grep 9119'
+ssh nixos@10.0.0.12 'journalctl -u hermes-agent --since today | grep -i mcp | tail -20'
+nix eval --json '.#nixosConfigurations.envy17.config.services.hermes-agent.settings.mcp_servers'
 nix eval --raw '.#nixosConfigurations.envy17.config.boot.binfmt.emulatedSystems' \
   --apply 'lib: builtins.concatStringsSep "," lib'
 nix eval --raw '.#nixosConfigurations.envy17.config.services.gitlab-runner.services.nixos-deploy.executor'

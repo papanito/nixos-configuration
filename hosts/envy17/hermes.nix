@@ -92,6 +92,35 @@
       };
     };
 
+    # Paperless archive as MCP tools (mcp-server-paperless, stdio). uvx comes
+    # from extraPackages and fetches the pinned release from PyPI on first
+    # start. The interpreter is the Nix python: uv's downloaded standalone
+    # CPython is a generic dynamically linked binary that this host cannot
+    # execute (no nix-ld), so downloads stay off and UV_PYTHON points at the
+    # store path. Read-only: the archive is the household record, so the
+    # agent may search, read and download but not change or delete.
+    # PAPERLESS_TOKEN is interpolated from the process env at connect time
+    # (the hermes_env sops blob), so no secret reaches the Nix store.
+    mcpServers.paperless = {
+      # Absolute path on purpose: a bare `uvx` is replaced by Hermes's own
+      # package-manager copy, which it downloads as a generic dynamically
+      # linked binary this host cannot execute.
+      command = "${pkgs.uv}/bin/uvx";
+      args = [ "mcp-server-paperless==0.6.1" ];
+      env = {
+        PAPERLESS_URL = "http://10.0.0.61:58080";
+        PAPERLESS_TOKEN = "\${PAPERLESS_TOKEN}";
+        PAPERLESS_MCP_READ_ONLY = "true";
+        UV_PYTHON_DOWNLOADS = "never";
+        UV_PYTHON = "${pkgs.python314}/bin/python3.14";
+      };
+      timeout = 120;
+    };
+    extraPackages = [
+      pkgs.uv
+      pkgs.python314
+    ];
+
     environment = {
       OPENAI_API_BASE = "https://openrouter.ai/api/v1";
       HERMES_LOG_LEVEL = "DEBUG";
