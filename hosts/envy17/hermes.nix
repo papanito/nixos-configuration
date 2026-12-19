@@ -126,6 +126,13 @@
   # `hermes` for CLI/log access): the backend then cannot reach the gateway
   # owner and Ares connects but every session write fails. Keep the group
   # read-only (0750); nixos keeps read access, not write.
+  #
+  # tmpfiles alone does NOT hold this: the module's own `hermes-agent-setup`
+  # activation script runs `install -d -m 2770` / `chmod 2770` on both
+  # directories at every switch ("group access by hostUsers"), so the
+  # 2026-12-19 10:43 activation left them 2770 and Ares stopped working again.
+  # The activation script below runs after that one and is the authority; the
+  # tmpfiles rules stay for the boot-time case.
   systemd.tmpfiles.rules = [
     "d /var/lib/hermes 0750 hermes hermes -"
     "d /var/lib/hermes/.hermes 0750 hermes hermes -"
@@ -133,4 +140,10 @@
     "z /var/lib/hermes/.hermes 0750 hermes hermes -"
     "z /var/lib/hermes/.hermes/.hermes_history 0640 hermes hermes -"
   ];
+
+  system.activationScripts.hermes-home-group-read-only = lib.stringAfter
+    [ "hermes-agent-setup" ]
+    ''
+      chmod 0750 /var/lib/hermes /var/lib/hermes/.hermes
+    '';
 }

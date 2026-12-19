@@ -59,7 +59,7 @@ Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners use
   - `nous-portal` (Nous Portal / Hermes Cloud inference API) — declared in `settings.providers.nous-portal` (`base_url` `https://inference-api.nousresearch.com/v1`, `key_env: NOUS_PORTAL_API_KEY`); OpenRouter-style model ids; an API key bills Portal credits pay-as-you-go (plan-included usage only via OAuth, not used here).
   - Switch per session with `/model` or `--provider <name>`; changing the default means `settings.model = { provider = ...; default = ...; }` in `hermes.nix`.
 - The service runs headless; the `nixos` user (group `hermes`) drives it with hermes CLI commands against `/var/lib/hermes`.
-- Keep `/var/lib/hermes` and `/var/lib/hermes/.hermes` group-read-only (`0750`, tmpfiles in `hermes.nix`): hermes-agent's gateway control discovery rejects a group-writable `HERMES_HOME` when the group has another member (`nixos` is in `hermes`), so `hermes-backend` logs `unsafe_control_permissions ... writable by another user; chmod go-w` and cannot reach the gateway owner — Ares connects and mints WS tickets but session writes fail. Check with `discover_gateway_endpoint` as user `hermes`; the fix is `chmod g-w /var/lib/hermes /var/lib/hermes/.hermes` (persisted by the tmpfiles rules).
+- Keep `/var/lib/hermes` and `/var/lib/hermes/.hermes` group-read-only (`0750`): hermes-agent's gateway control discovery rejects a group-writable `HERMES_HOME` when the group has another member (`nixos` is in `hermes`), so the gateway owner is unreachable and Ares fails (2026-12-19: connection up, writes refused). tmpfiles alone does **not** hold the mode — the module's own `hermes-agent-setup` activation script runs `install -d -m 2770` / `chmod 2770` on both directories at every switch ("group access by hostUsers") and wins over the tmpfiles queue, which is how the `beca0a2` fix silently reverted at the next deploy. The authority is `system.activationScripts.hermes-home-group-read-only` in `hermes.nix`, ordered `lib.stringAfter [ "hermes-agent-setup" ]`; the tmpfiles rules stay for the boot case. Live repair without a deploy: `sudo systemd-tmpfiles --create --prefix=/var/lib/hermes` (the `z` rules are not duplicates). The module exposes no option for the mode, so do not "fix" this by removing the activation script or by taking `nixos` out of the `hermes` group.
 
 ## Work Guidance
 
@@ -74,6 +74,8 @@ ssh nixos@10.0.0.12 'systemctl status gitlab-runner'
 ssh nixos@10.0.0.12 'systemctl show -p DynamicUser -p User gitlab-runner'
 ssh nixos@10.0.0.12 'systemctl status hermes-agent'
 ssh nixos@10.0.0.12 'systemd-cat --journal-match,_SYSTEMD_UNIT=hermes-agent.service -n 50'
+ssh nixos@10.0.0.12 'stat -c "%a %n" /var/lib/hermes /var/lib/hermes/.hermes'   # must be 750, not 2770
+ssh nixos@10.0.0.12 'systemctl is-active hermes-backend; ss -ltn | grep 9119'
 nix eval --raw '.#nixosConfigurations.envy17.config.boot.binfmt.emulatedSystems' \
   --apply 'lib: builtins.concatStringsSep "," lib'
 nix eval --raw '.#nixosConfigurations.envy17.config.services.gitlab-runner.services.nixos-deploy.executor'
