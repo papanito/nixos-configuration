@@ -54,7 +54,10 @@
         state=/var/lib/dbus-broker-live-update.state
         running=$(readlink -f "/proc/$(${pkgs.procps}/bin/pidof -s dbus-broker-launch 2>/dev/null)/exe" 2>/dev/null || echo none)
         current=$(readlink -f /run/current-system/sw/bin/dbus-broker-launch)
-        confhash=$(${pkgs.findutils}/bin/find /etc/dbus-1 -type f -print0 2>/dev/null | sort -z | ${pkgs.coreutils}/bin/xargs -0 ${pkgs.coreutils}/bin/sha256sum 2>/dev/null | ${pkgs.coreutils}/bin/sha256sum | ${pkgs.coreutils}/bin/cut -d' ' -f1)
+        # The bus policy spans two trees: /etc/dbus-1 (system.conf) and the
+        # generation's share/dbus-1/system.d, where per-service policies are
+        # symlinks into the store (-L reads through them).
+        confhash=$(${pkgs.findutils}/bin/find -L /etc/dbus-1 /run/current-system/sw/share/dbus-1 -type f -print0 2>/dev/null | sort -z | ${pkgs.coreutils}/bin/xargs -0 ${pkgs.coreutils}/bin/sha256sum 2>/dev/null | ${pkgs.coreutils}/bin/sha256sum | ${pkgs.coreutils}/bin/cut -d' ' -f1)
         lastconf=$(cat "$state" 2>/dev/null || echo "$confhash")
         if [ "$running" != "$current" ] || [ "$confhash" != "$lastconf" ]; then
           echo "restarting dbus-broker: binary $running -> $current, policy changed=$([ "$confhash" != "$lastconf" ] && echo yes || echo no)"
