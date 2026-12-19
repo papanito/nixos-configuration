@@ -2,6 +2,7 @@
   imports = [
     ./adguard.nix
     ./hardware.nix
+    ./homeassistant.nix
     ./jellyfin.nix
     ./networking.nix
     ./rclone.nix

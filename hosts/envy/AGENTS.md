@@ -1,0 +1,55 @@
+# envy — household services host (10.0.0.10)
+
+## Purpose
+
+Always-on house server: AdGuard Home as the LAN DNS resolver, Jellyfin on the
+`/media` disk, the (currently disabled) rclone sync jobs, and Home Assistant.
+
+## Ownership
+
+- Host entry: `flake.nix` → `hosts.envy = { type = "server"; targetIP = "10.0.0.10"; interface = "enp0s20f0u5"; prefixLength = 16; }`; deploy with `nix develop --command panix deploy -t envy` (tag `x86`, also `deploy:x86` in CI).
+- Per-service files, all imported from `default.nix`: `adguard.nix` (DNS), `jellyfin.nix` (media), `rclone.nix` (B2 media sync, units disabled), `homeassistant.nix` (smart home), `networking.nix` (DNS plumbing and firewall), `hardware.nix`.
+- Secrets: `hosts/envy/secrets.yaml`, encrypted to both admins + `server_envy` only (`rclone_config` today).
+
+## Local Contracts
+
+### DNS / networking
+
+- AdGuard Home serves DNS on `0.0.0.0:53` and its UI on `0.0.0.0:3003`; upstreams are Quad9 via `127.0.0.1:51` / `[::1]:51`.
+- `networking.nix` pins `/etc/resolv.conf` to `127.0.0.1`, disables `resolvconf`, `NetworkManager` DNS and `systemd-resolved`, and sets `net.ipv4.ip_forward = 1` plus `ip_unprivileged_port_start = 0`. Do not re-enable any DNS manager: it overwrites the static file and AdGuard stops answering for the LAN.
+- Firewall ports live in `networking.nix`; new services add theirs there or next to their service.
+
+### Jellyfin
+
+- `services.jellyfin.enable`, firewall opened by the module, media on `/media` = `/dev/sda1`.
+- `user.max_user_namespaces = 0` (`common/kernel.nix`) forbids the namespace the module's `PrivateUsers=yes` asks for; `jellyfin.nix` forces it to `false`. Any other unit copied from upstream that ships `PrivateUsers=yes` needs the same override, or it dies at step USER (status 217) and the deploy aborts with exit 4.
+
+### Home Assistant
+
+- Native `services.home-assistant` (`homeassistant.nix`), no supervisor and no add-on store. The base config is `default_config` + name/unit system; location, units and the owner account are created during onboarding and stored in `/var/lib/hass/.storage`.
+- `configuration.yaml` is a read-only store link (the module's default). YAML-level changes go into `homeassistant.nix` and a deploy; everything the UI manages (entities, automations, dashboards, integrations) lives in `.storage` and survives deploys.
+- An integration only works when its Python dependencies are in `services.home-assistant.extraComponents` (defaults: `default_config`, `met`, `esphome`). The NixOS module already sets `PrivateUsers = false` for this unit, so the kernel's `max_user_namespaces = 0` is not a problem here.
+- Firewall: `8123` is opened in `homeassistant.nix`. Zeroconf discovery does not need avahi; HomeKit would need `21063` plus UDP `5353` (`openFirewallForComponents` covers both).
+- The module switches `hardware.bluetooth` on by itself because the default component set pulls the Bluetooth stack in (`habluetooth`/`bleak`); `bluetooth.service` therefore runs on envy even with no adapter, which is harmless. Do not remove the Bluetooth packages — the frontend's device discovery depends on them.
+- Backup: `/var/lib/hass` sits under `/var/lib`, so `profiles/servers/restic.nix` backs it up daily with the host's B2 repository. Restoring `config/` and `.storage` is enough to bring the instance back.
+
+## Work Guidance
+
+- Prefer the UI for automations and dashboards (they land in `.storage`, are backed up, and need no deploy); reserve `homeassistant.nix` for services, components and the base `homeassistant` block.
+- Things that are add-ons upstream become separate NixOS units here: `services.mosquitto` (MQTT), `services.zigbee2mqtt` or `services.zwave-js` (USB stick + udev rule), `services.esphome`, `services.matter-server`.
+- Keep AdGuard's ports and DNS wiring untouched when adding a service; a second listener on UDP 53 breaks the LAN resolver.
+
+## Verification
+
+```sh
+nix eval --raw '.#nixosConfigurations.envy.config.services.home-assistant.enable'
+nix eval --json '.#nixosConfigurations.envy.config.systemd.services.home-assistant.serviceConfig' \
+  --apply 'c: { PrivateUsers = c.PrivateUsers; User = c.User; }'   # false, "hass"
+ssh nixos@10.0.0.10 'systemctl status home-assistant'
+ssh nixos@10.0.0.10 'ss -ltn | grep 8123'
+ssh nixos@10.0.0.10 'stat -c "%a %U %n" /var/lib/hass /var/lib/hass/.storage'
+```
+
+## Child DOX Index
+
+No child AGENTS.md files — flat file list, no durable sub-boundaries.

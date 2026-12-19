@@ -169,5 +169,6 @@ When the user requests a durable behavior change, record it here or in the relev
 ## Child DOX Index
 
 - `hosts/clawfinger/` — local workstation host config; owns its deploy method, privilege-escalation model (run0, no sudo binary), and suspend/GNOME-freeze mitigations.
+- `hosts/envy/` — household services host; owns AdGuard Home/DNS plumbing, Jellyfin on `/media`, rclone sync jobs, and Home Assistant (native service, no add-on store).
 - `hosts/envy17/` — server host config; owns the GitLab runner setup (docker + shell executors), binfmt cross-builds for rpi4-a, and CI deploy-key/self-deploy constraints.
 - `hosts/lenovo/` — server host config; owns paperless-ngx (3.x package + native AI via ollama cloud, sops-wrapped key) and the paperless consume-area fileserver.

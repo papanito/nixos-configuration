@@ -1,0 +1,23 @@
+{ ... }:
+
+{
+  # Native Home Assistant (no supervisor, no add-on store). Integrations whose
+  # Python dependencies are not bundled need an entry in
+  # `services.home-assistant.extraComponents`; anything that would be an add-on
+  # upstream (Mosquitto, Zigbee2MQTT, ESPHome, Matter) is its own NixOS unit.
+  #
+  # `default_config` is the standard UI stack (frontend, history, logbook,
+  # automation/script/scene, mobile_app, zeroconf discovery). Location, units
+  # and the owner account are set during onboarding and live in
+  # /var/lib/hass/.storage, which the restic /var/lib backup covers.
+  services.home-assistant = {
+    enable = true;
+    config = {
+      default_config = { };
+      homeassistant.name = "Home";
+      homeassistant.unit_system = "metric";
+    };
+  };
+
+  networking.firewall.allowedTCPPorts = [ 8123 ];
+}
