@@ -48,4 +48,15 @@
     "net.ipv4.ip_forward" = 1;
     "net.ipv4.ip_unprivileged_port_start" = 0;
   };
+
+  # envy is the LAN's subnet router: tailnet clients reach 10.0.0.0/24, so the
+  # AdGuard .home answers (10.0.0.x) also work from outside the house once
+  # Tailscale split DNS sends the home domain to 100.84.162.30. The route must
+  # be approved in the Tailscale admin console (Machines -> envy -> routes).
+  # "server" drops nixpkgs' loose reverse-path filter, so keep it explicit.
+  services.tailscale = {
+    useRoutingFeatures = lib.mkForce "server";
+    extraSetFlags = [ "--advertise-routes=10.0.0.0/24" ];
+  };
+  networking.firewall.checkReversePath = "loose";
 }
