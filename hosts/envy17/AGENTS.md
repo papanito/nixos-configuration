@@ -59,6 +59,7 @@ Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners use
   - `nous-portal` (Nous Portal / Hermes Cloud inference API) — declared in `settings.providers.nous-portal` (`base_url` `https://inference-api.nousresearch.com/v1`, `key_env: NOUS_PORTAL_API_KEY`); OpenRouter-style model ids; an API key bills Portal credits pay-as-you-go (plan-included usage only via OAuth, not used here).
   - Switch per session with `/model` or `--provider <name>`; changing the default means `settings.model = { provider = ...; default = ...; }` in `hermes.nix`.
 - The service runs headless; the `nixos` user (group `hermes`) drives it with hermes CLI commands against `/var/lib/hermes`.
+- Keep `/var/lib/hermes` and `/var/lib/hermes/.hermes` group-read-only (`0750`, tmpfiles in `hermes.nix`): hermes-agent's gateway control discovery rejects a group-writable `HERMES_HOME` when the group has another member (`nixos` is in `hermes`), so `hermes-backend` logs `unsafe_control_permissions ... writable by another user; chmod go-w` and cannot reach the gateway owner — Ares connects and mints WS tickets but session writes fail. Check with `discover_gateway_endpoint` as user `hermes`; the fix is `chmod g-w /var/lib/hermes /var/lib/hermes/.hermes` (persisted by the tmpfiles rules).
 
 ## Work Guidance
 

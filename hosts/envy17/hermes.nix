@@ -121,10 +121,16 @@
     };
   };
 
+  # Group-writable HERMES_HOME is rejected by hermes-agent's gateway control
+  # socket discovery whenever the group has another member (nixos is in
+  # `hermes` for CLI/log access): the backend then cannot reach the gateway
+  # owner and Ares connects but every session write fails. Keep the group
+  # read-only (0750); nixos keeps read access, not write.
   systemd.tmpfiles.rules = [
-    "d /var/lib/hermes 0770 hermes hermes -"
-    "d /var/lib/hermes/.hermes 0770 hermes hermes -"
-    "z /var/lib/hermes/.hermes 0770 hermes hermes -"
-    "z /var/lib/hermes/.hermes/.hermes_history 0660 hermes hermes -"
+    "d /var/lib/hermes 0750 hermes hermes -"
+    "d /var/lib/hermes/.hermes 0750 hermes hermes -"
+    "z /var/lib/hermes 0750 hermes hermes -"
+    "z /var/lib/hermes/.hermes 0750 hermes hermes -"
+    "z /var/lib/hermes/.hermes/.hermes_history 0640 hermes hermes -"
   ];
 }
