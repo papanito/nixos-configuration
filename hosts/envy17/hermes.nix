@@ -121,9 +121,36 @@
       pkgs.python314
     ];
 
+    # Home Assistant (envy, 10.0.0.10): official plugin from the catalog repo
+    # shipped as a directory plugin. The platform adapter stays off — its
+    # events are state changes, and forwarding them would wake the model on
+    # every light toggle. The four ha_* tools only need HASS_TOKEN, which the
+    # plugin reads from the env like the paperless token. Enabling the
+    # platform later requires watch_domains/watch_entities filters; without
+    # them the adapter drops every event.
+    extraPlugins = [
+      (pkgs.runCommand "hermes-plugin-homeassistant" { } ''
+        mkdir -p $out
+        cp -r ${pkgs.fetchFromGitHub {
+          owner = "NousResearch";
+          repo = "hermes-official-plugins";
+          rev = "104633dfa7e0f3a8e9fe20462ddc7dd3f16c0060";
+          hash = "sha256-WxZpnCg/JB0vYRdTt9ApMKxvHQ6d4g6FyDLwe2CIXk8=";
+        }}/homeassistant/. $out/
+      '')
+    ];
+    # aiohttp is already in the hermes python env (messaging group), no
+    # extraPythonPackages needed.
+
+    settings.platforms.homeassistant = {
+      enabled = false;
+      extra.url = "http://10.0.0.10:8123";
+    };
+
     environment = {
       OPENAI_API_BASE = "https://openrouter.ai/api/v1";
       HERMES_LOG_LEVEL = "DEBUG";
+      HASS_URL = "http://10.0.0.10:8123";
     };
 
     environmentFiles = [
