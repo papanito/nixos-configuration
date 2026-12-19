@@ -16,9 +16,15 @@
       "default_config"
       "met"
       "esphome"
-      # Philips Hue (aiohue); without it the UI shows
+      # Integrations used from the UI. A missing component makes the UI say
       # "Config flow could not be loaded: Invalid handler specified".
       "hue"
+      "adguard"
+      "google"
+      "google_assistant"
+      "google_generative_ai_conversation"
+      "google_translate"
+      "home_connect"
     ];
     config = {
       default_config = { };
