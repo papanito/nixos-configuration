@@ -28,6 +28,19 @@ in
       default = ''
         allow id 04e8:6860
         allow id 1209:beee
+        allow id 1a81:2014 # USB Keyboard (composite HID)
+        allow id 1c4f:0054 # Gaming Mouse (composite HID)
+        allow id 046d:08e5 # Logitech HD Pro Webcam C920 (video + audio)
+
+        # DisplayLink dock (hotplug; presentDevicePolicy=allow only covers boot)
+        allow id 2109:0822 # VIA Labs USB3.1 hub
+        allow id 2109:1822 # VIA Labs USB3.1 hub
+        allow id 2109:2822 # VIA Labs USB2.0 hub
+        allow id 2109:3822 # VIA Labs USB3.1 hub
+        allow id 2109:4822 # VIA Labs USB2.0 hub
+        allow id 2109:6822 # VIA Labs USB2.0 hub
+        allow id 2109:8822 # VIA Labs USB Billboard
+        allow id 17e9:7000 # DisplayLink dock (composite)
 
         # Block suspicious combinations FIRST
         reject with-interface all-of { 08:*:* 03:00:* }

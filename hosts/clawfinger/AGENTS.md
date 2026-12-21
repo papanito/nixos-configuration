@@ -119,6 +119,13 @@ Local workstation host (Tuxedo laptop, x86_64, GNOME/Wayland on Intel iGPU, libv
   - `hardware.nix`: `loader.systemd-boot.configurationLimit = 12` (overrides the repo default of 5 in `common/nix.nix`) to keep rollback generations.
 - Use the system nix binary from `/nix/store/*-nix-*/bin/nix` for evals if the profile nix misbehaves.
 - Verify flake.lock pins a channel commit before deploying (cache-miss/gap-commit issue).
+- DisplayLink dock hotplug needs the USBGuard allow rules for its chained VIA Labs hubs/billboard
+  (`2109:0822`, `1822`, `2822`, `3822`, `4822`, `6822`, `8822`) and the composite DisplayLink device
+  (`17e9:7000`, which also carries the dock's Ethernet/audio interfaces) in `common/security/usbguard.nix`:
+  `presentDevicePolicy = "allow"` only covers a dock attached at boot, hotplug is otherwise blocked before
+  `evdi`/`DisplayLinkManager` see it. The dock-keyboard (`1a81:2014`), mouse (`1c4f:0054`) and Logitech
+  C920 webcam (`046d:08e5`) are composite devices, so the single-interface `03:*:*`/`0e:*:*` allow rules do not
+  match them; they need explicit `allow id` rules. The dock's card-reader/storage (`21c4:b060`) stays blocked.
 - Kernel policy: `hardware.nix` sets `kernelPackages = pkgs.linuxPackages_latest` — never pin a
   numbered series (`linuxPackages_7_2`). nixpkgs deletes EOL series outright (`error: linux 7.2
   was removed because it has reached its end of life upstream`), which hard-fails evaluation on
