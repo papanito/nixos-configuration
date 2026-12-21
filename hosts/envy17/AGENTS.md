@@ -8,7 +8,7 @@ Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners use
 
 - Host entry: `flake.nix` → `hosts.envy17 = { type = "server"; targetIP = "10.0.0.12"; interface = "enp2s0f1"; prefixLength = 16; }` (deployment-neutral metadata; the SSH target lives in `panix.yml`).
 - Runner configuration: `hosts/envy17/gitlab-runner.nix`.
-- Runner auth tokens: `hosts/envy17/secrets.yaml` (`gitlab_runner_token`, `gitlab_runner_nixos_token`).
+- Runner auth tokens: `hosts/envy17/secrets.yaml` (`gitlab_runner_token`, `gitlab_runner_nixos_token`, `gitlab_runner_group_token`, `gitlab_runner_factory_token`, `gitlab_runner_ai_skills_token`).
 - Pipeline definition: `.gitlab-ci.yml` at the repository root.
 - Hermes-agent configuration: `hosts/envy17/hermes.nix` (enabled via `default.nix` imports).
 - Hermes credential: `hosts/envy17/secrets.yaml` (`hermes_env`) holds the provider API keys (OpenRouter, Ollama Cloud, Nous Portal), `PAPERLESS_TOKEN` (the paperless API token the MCP server reads) and `HASS_TOKEN` (the Home Assistant long-lived access token the `ha_*` tools read). `hosts/envy17/gcp-config.json` is unused since Google Chat support was removed.
@@ -17,9 +17,12 @@ Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners use
 
 ### GitLab runners
 
-- Two runner services are registered:
+- Runner services registered:
   - `local-builder` — Docker executor, tag `homelab`.
   - `nixos-deploy` — shell executor, tag `nixos-deploy`; used by `.gitlab-ci.yml`. Created with `access_level=not_protected`, `run_untagged=false`, `locked=true`.
+  - `homelab-group` — Docker executor, group runner for `wyssmann/projects`, tag `homelab`.
+  - `factory` — sandboxed Docker executor, project runner for `wyssmann/software-factory`, tag `factory`.
+  - `ai-skills` — Docker executor, project runner for `papanito/ai-skills` (id `61911338`), tag `homelab`; runs the skills audit jobs in `node:22-bookworm`.
 - Shell jobs run as `gitlab-runner` (HOME `/var/lib/gitlab-runner`) inside the service's mount namespace, share envy17's `/nix` store, and use the host `nix-daemon`.
 - `services.gitlab-runner.extraPackages` provides `nix`, `git`, and `openssh` on the shell-job PATH; the deploy tool (panix) is fetched per job via `nix run` (pinned commit in `.gitlab-ci.yml`). Add other tools there, not only to `environment.systemPackages`.
 - Shell jobs reuse the per-project workspace; a job killed mid-flight leaves a stale `.git/index.lock` plus dirty tree files in it (GitLab's own cleanup does not touch `.git/`). Any nix build in that state aborts with `Unable to create '.git/index.lock': File exists`. Every pipeline job therefore starts with `rm -f .git/index.lock && git reset --hard && git clean -ffdx` (in `.gitlab-ci.yml` `.nix`/`.deploy` before_scripts). If a job starts failing that way again, the workspace `/var/lib/private/gitlab-runner/builds/<hash>/0/papanito/nixos-configuration` on this host needs the manual lock removal.

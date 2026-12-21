@@ -59,6 +59,19 @@
       CI_SERVER_TOKEN="${config.sops.placeholder.gitlab_runner_factory_token}"
     '';
 
+    # Authentication token for the project runner serving papanito/ai-skills
+    # (tag: homelab). Separate from local-builder and homelab-group so it can
+    # be rotated independently.
+    secrets.gitlab_runner_ai_skills_token = {
+      sopsFile = ./secrets.yaml;
+      key = "gitlab_runner_ai_skills_token";
+    };
+
+    templates."gitlab-runner-ai-skills-env".content = ''
+      CI_SERVER_URL="https://gitlab.com";
+      CI_SERVER_TOKEN="${config.sops.placeholder.gitlab_runner_ai_skills_token}"
+    '';
+
     # Secret containing Docker Hub authentication details (optional, but prevents rate limits)
     secrets.docker_hub_auth = {
       sopsFile = ./secrets.yaml;
@@ -167,10 +180,10 @@
   services.gitlab-runner = {
     enable = true;
 
-    # Four runner services: local-builder (1), nixos-deploy (2),
-    # homelab-group (1) and factory (1). Keep the global limit at their sum
-    # so no runner starves on long-polling.
-    settings.concurrent = 5;
+    # Five runner services: local-builder (1), nixos-deploy (2),
+    # homelab-group (1), factory (1) and ai-skills (1). Keep the global limit
+    # at their sum so no runner starves on long-polling.
+    settings.concurrent = 6;
 
     # Packages placed on the PATH of shell-executor jobs. The module already
     # provides bash/coreutils; Nix, Git and SSH are needed by the
@@ -245,6 +258,20 @@
         environmentVariables = {
           DOCKER_HOST = "unix:///var/run/docker.sock";
         };
+        registrationFlags = [
+          "--docker-network-mode=host"
+        ];
+      };
+
+      # Project runner for papanito/ai-skills (tag: homelab). Docker executor
+      # so the skills audit runs in node:22-bookworm; host networking reaches
+      # the npm registry without mounting the Docker socket.
+      ai-skills = {
+        authenticationTokenConfigFile = config.sops.templates."gitlab-runner-ai-skills-env".path;
+        executor = "docker";
+        dockerImage = "node:22-bookworm";
+        requestConcurrency = 1;
+        dockerPullPolicy = "if-not-present";
         registrationFlags = [
           "--docker-network-mode=host"
         ];
