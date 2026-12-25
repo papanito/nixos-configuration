@@ -91,23 +91,27 @@
       # PAPERLESS_NLTK_DIR from the package, and the setting keeps it off.
       PAPERLESS_ENABLE_NLTK = false;
 
-      # --- Native AI (paperless-ngx 3.x), LLM at ollama.com cloud ---
-      # openai-like backend → OpenAI-compatible API of ollama.com; documents
-      # are sent to ollama.com during suggestions and chat. The API key is
-      # injected via the sops template (environmentFile above).
+      # --- Native AI (paperless-ngx 3.x), LLM at OpenRouter ---
+      # openai-like backend → OpenAI-compatible API of OpenRouter, aggregating
+      # free models from multiple providers. Free tier: 50 requests/day (rises to
+      # 1,000 after $10 one-time credit, no credit card required for basic use).
+      # Documents are sent to openrouter.ai during suggestions and chat.
+      # The API key is injected via the sops template (environmentFile above).
+      # Get a free key at: https://openrouter.ai/keys
+      # Models ending in ":free" cost zero tokens (e.g. llama-3-8b-instruct:free).
       PAPERLESS_AI_ENABLED = true;
       PAPERLESS_AI_LLM_BACKEND = "openai-like";
-      PAPERLESS_AI_LLM_ENDPOINT = "https://ollama.com/v1";
-      PAPERLESS_AI_LLM_MODEL = "gemma4:31b";
+      PAPERLESS_AI_LLM_ENDPOINT = "https://openrouter.ai/api/v1";
+      PAPERLESS_AI_LLM_MODEL = "meta-llama/llama-3-8b-instruct:free";
       PAPERLESS_AI_LLM_OUTPUT_LANGUAGE = "German";
       # Sampling off: at the default 0.1 the model occasionally emitted null
       # candidate IDs (see the 0002 patch on the package), and suggestion runs
       # should be reproducible for the same document.
       PAPERLESS_AI_LLM_EXTRA_PARAMS = ''{"temperature": 0}'';
 
-      # Chat/RAG needs an embedding backend; ollama.com's cloud catalog has no
-      # embedding model, so embeddings run locally. Default MiniLM is
-      # English-focused; the multilingual model matches the German archive.
+      # Chat/RAG needs an embedding backend; Groq's free tier has no embedding
+      # model, so embeddings run locally. Default MiniLM is English-focused;
+      # the multilingual model matches the German archive.
       # First use downloads the model from huggingface.co into
       # /var/lib/paperless/.cache/huggingface.
       PAPERLESS_AI_LLM_EMBEDDING_BACKEND = "huggingface";
