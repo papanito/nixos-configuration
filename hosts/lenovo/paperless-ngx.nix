@@ -98,19 +98,19 @@
       # Documents are sent to openrouter.ai during suggestions and chat.
       # The API key is injected via the sops template (environmentFile above).
       # Get a free key at: https://openrouter.ai/keys
-      # Models ending in ":free" cost zero tokens (e.g. llama-3-8b-instruct:free).
+      # Models ending in ":free" cost zero tokens (e.g. google/gemma-4-31b-it:free).
       PAPERLESS_AI_ENABLED = true;
       PAPERLESS_AI_LLM_BACKEND = "openai-like";
       PAPERLESS_AI_LLM_ENDPOINT = "https://openrouter.ai/api/v1";
-      PAPERLESS_AI_LLM_MODEL = "meta-llama/llama-3-8b-instruct:free";
+      PAPERLESS_AI_LLM_MODEL = "google/gemma-4-31b-it:free";
       PAPERLESS_AI_LLM_OUTPUT_LANGUAGE = "German";
       # Sampling off: at the default 0.1 the model occasionally emitted null
       # candidate IDs (see the 0002 patch on the package), and suggestion runs
       # should be reproducible for the same document.
       PAPERLESS_AI_LLM_EXTRA_PARAMS = ''{"temperature": 0}'';
 
-      # Chat/RAG needs an embedding backend; Groq's free tier has no embedding
-      # model, so embeddings run locally. Default MiniLM is English-focused;
+      # Chat/RAG needs an embedding backend; OpenRouter's free tier is LLM-only
+      # here, so embeddings run locally. Default MiniLM is English-focused;
       # the multilingual model matches the German archive.
       # First use downloads the model from huggingface.co into
       # /var/lib/paperless/.cache/huggingface.
@@ -146,7 +146,7 @@
 
   networking.firewall.allowedTCPPorts = [ 58080 ];
 
-  # API key for the paperless AI features (ollama.com, openai-like backend).
+  # API key for the paperless AI features (OpenRouter, openai-like backend).
   # Per-host sops file (rule for hosts/lenovo/* in .sops.yaml, encrypted to
   # both admins + server_lenovo). Edit with: sops hosts/lenovo/secrets.yaml
   sops.secrets.paperless_ai_api_key = {
