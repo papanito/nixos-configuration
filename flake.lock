@@ -28,11 +28,11 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1798070470,
-        "narHash": "sha256-SuxqOBAbERZLHlXMtaRoHf6+jsOpDfC/1tNfSMnVAjs=",
+        "lastModified": 1798294184,
+        "narHash": "sha256-MzRaOvHJI4h/G+lJVctae2Wx5F2FeXG1nNUezrB+PSo=",
         "ref": "refs/heads/main",
-        "rev": "6f4d7ccc07c740f08e863e6a4b1ac81137b02825",
-        "revCount": 272,
+        "rev": "2ef10ae71bc60b66b156c190f5c03f283ef7b07d",
+        "revCount": 274,
         "type": "git",
         "url": "https://codeberg.org/wvhulle/bootvine"
       },
@@ -257,11 +257,11 @@
         "uv2nix": "uv2nix"
       },
       "locked": {
-        "lastModified": 1798250071,
-        "narHash": "sha256-/VMhfaykfVzhHTmrWeXVt6zjak51kSTG7tfSzBx/J5I=",
+        "lastModified": 1798339383,
+        "narHash": "sha256-n54oSLVIfZd6/9xBQleSaJNU8K67b5GxWqTKryEfBt0=",
         "owner": "NousResearch",
         "repo": "hermes-agent",
-        "rev": "f27f3cd9cdf0949dfd829fbfbb0094720aab9f1a",
+        "rev": "9365f4c0ff07ca48fd4aada27f4c186cfee82788",
         "type": "github"
       },
       "original": {
