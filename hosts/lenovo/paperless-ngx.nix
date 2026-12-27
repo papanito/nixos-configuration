@@ -98,11 +98,13 @@
       # Documents are sent to openrouter.ai during suggestions and chat.
       # The API key is injected via the sops template (environmentFile above).
       # Get a free key at: https://openrouter.ai/keys
-      # Models ending in ":free" cost zero tokens (e.g. google/gemma-4-31b-it:free).
+      # Models ending in ":free" cost zero tokens; with free-model training
+      # disabled in OpenRouter privacy settings, recursive/flint-v1.1:free is
+      # used (passes the policy without hitting shared Google AI Studio 429s).
       PAPERLESS_AI_ENABLED = true;
       PAPERLESS_AI_LLM_BACKEND = "openai-like";
       PAPERLESS_AI_LLM_ENDPOINT = "https://openrouter.ai/api/v1";
-      PAPERLESS_AI_LLM_MODEL = "google/gemma-4-31b-it:free";
+      PAPERLESS_AI_LLM_MODEL = "recursive/flint-v1.1:free";
       PAPERLESS_AI_LLM_OUTPUT_LANGUAGE = "German";
       # Sampling off: at the default 0.1 the model occasionally emitted null
       # candidate IDs (see the 0002 patch on the package), and suggestion runs
