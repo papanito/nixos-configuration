@@ -2,6 +2,7 @@
   imports = [
     ./hardware.nix
     ./disko.nix
+    ./https.nix
     ./paperless-ngx.nix
     ./fileserver.nix
     ./gitlab-runner.nix

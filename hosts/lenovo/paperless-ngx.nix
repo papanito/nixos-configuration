@@ -78,7 +78,8 @@
       PAPERLESS_ALLOWED_HOSTS = "10.0.0.61,100.74.28.115,lenovo.tail6fda3.ts.net,paperless.home";
       # Same access paths, for browser sessions posting through the Tailscale
       # name (the module only adds the PAPERLESS_URL origin).
-      PAPERLESS_CSRF_TRUSTED_ORIGINS = "http://10.0.0.61:58080,http://lenovo.tail6fda3.ts.net:58080";
+      PAPERLESS_CSRF_TRUSTED_ORIGINS = "http://10.0.0.61:58080,http://lenovo.tail6fda3.ts.net:58080,https://paperless.home";
+      PAPERLESS_CORS_ALLOWED_HOSTS = "https://paperless.home";
       # v3 deprecated single-brace placeholders; the admin UI now shows the
       # same warning. Only affects newly consumed documents.
       PAPERLESS_FILENAME_FORMAT = "{{ document_type }}/{{ correspondent }}/{{ created_year }}/{{ correspondent }}_{{ created_year }}{{ created_month }}{{ created_day }}_{{ title }}";
