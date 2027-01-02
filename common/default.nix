@@ -4,6 +4,7 @@
     ./networking
     ./console.nix
     ./docker-cleanup.nix
+    ./https
     ./packages.nix
     ./nix.nix
     ./nix-cleanup.nix

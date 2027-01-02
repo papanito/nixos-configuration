@@ -137,6 +137,13 @@ When the user requests a durable behavior change, record it here or in the relev
 - `common/sops.nix` declares `sops.secrets.tailscale_auth_key` from `secrets/secrets.yaml` (encrypted to every host and both admins) and `common/tailscale.nix` sets it as `services.tailscale.authKeyFile`, so each host joins the tailnet on boot via `tailscaled-autoconnect` without manual `tailscale up`.
 - The key must stay reusable, non-ephemeral and pre-approved: a one-shot or ephemeral key makes the other hosts fail to join, and an ephemeral key deletes the node when it goes offline. Rotate it with `sops secrets/secrets.yaml` (the secret is wired to restart `tailscaled-autoconnect.service`), then redeploy; expired keys show up as `NeedsLogin` in `tailscale status`.
 
+### Internal HTTPS
+
+- Internal `.home` services are served over HTTPS via `common/https` (imported by `common/default.nix` on every host). The module trusts `common/https/internal-ca.crt` in `security.pki.certificateFiles` on all hosts, and when `homelab.https.enable = true` runs Caddy with the shared internal CA (`pki.ca.homelab`, root key from `profiles/servers/secrets.yaml` `internal_ca_key`), opens TCP 80/443 and renders the `homelab.https.sites` vhosts. Hosts declare sites in `hosts/<host>/https.nix` (envy: jellyfin/homeassistant/adguard; lenovo: paperless; envy17: hermes). Module contract and CA rotation live in `common/https/AGENTS.md`.
+- `.home` stays internal: no public CA can sign it, so clients trust the committed root cert (NixOS hosts via `security.pki`, phones/tablets by installing `internal-ca.crt`). Browsers and iOS (after full trust) work; Android native apps do not trust user-installed CAs and keep using the tailnet path.
+- Tailnet access is unchanged: services keep their `*.tail6fda3.ts.net`/tailscale IP paths. `https://hermes.home` is proxied by envy17's Caddy to the tailscale0-only hermes backend with `Host`/`Origin` rewritten to the bound host (`100.77.170.127:9119`), and AdGuard's `hermes.home` rewrite answers envy17's LAN IP `10.0.0.12`; other `.home` rewrites stay on their host.
+- Service URL settings must follow the `https://` origins: paperless `PAPERLESS_URL` (module-derived from `domain`) plus `PAPERLESS_CSRF_TRUSTED_ORIGINS`/`PAPERLESS_CORS_ALLOWED_HOSTS` including `https://paperless.home`; Home Assistant `homeassistant.external_url`/`internal_url` on `https://homeassistant.home` and `http.trusted_proxies = [ "127.0.0.1" "::1" ]`.
+
 ### Background maintenance
 
 - `nix-gc` stays off the boot path and out of interactive work: `common/nix.nix`
@@ -172,3 +179,4 @@ When the user requests a durable behavior change, record it here or in the relev
 - `hosts/envy/` — household services host; owns AdGuard Home/DNS plumbing, Jellyfin on `/media`, rclone sync jobs, and Home Assistant (native service, no add-on store).
 - `hosts/envy17/` — server host config; owns the GitLab runner setup (docker + shell executors), binfmt cross-builds for rpi4-a, and CI deploy-key/self-deploy constraints.
 - `hosts/lenovo/` — server host config; owns paperless-ngx (3.x package + native AI via ollama cloud, sops-wrapped key) and the paperless consume-area fileserver.
+- `common/https/` — shared internal HTTPS reverse-proxy module, root certificate, sops CA key contract and `.home` vhost options.
