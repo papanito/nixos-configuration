@@ -42,9 +42,10 @@
           { domain = "envy17.home"; answer = "10.0.0.12"; enabled = true; }
           { domain = "lenovo.home"; answer = "10.0.0.61"; enabled = true; }
           { domain = "rpi4-a.home"; answer = "10.0.0.11"; enabled = true; }
-          # Hermes binds the tailscale0 address only, so the answer is the
-          # tailnet IP: works from tailnet clients, not from LAN-only ones.
-          { domain = "hermes.home"; answer = "100.77.170.127"; enabled = true; }
+          # LAN clients reach hermes through envy17's local Caddy proxy, which
+          # forwards to the tailscale0-only backend. Tailnet clients keep the
+          # direct ts.net/IP path.
+          { domain = "hermes.home"; answer = "10.0.0.12"; enabled = true; }
         ];
 
         parental_enabled = false;  # Parental control-based DNS requests filtering.

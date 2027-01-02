@@ -3,6 +3,7 @@
     ./adguard.nix
     ./hardware.nix
     ./homeassistant.nix
+    ./https.nix
     ./jellyfin.nix
     ./networking.nix
     ./rclone.nix

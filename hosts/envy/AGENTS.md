@@ -8,7 +8,7 @@ Always-on house server: AdGuard Home as the LAN DNS resolver, Jellyfin on the
 ## Ownership
 
 - Host entry: `flake.nix` → `hosts.envy = { type = "server"; targetIP = "10.0.0.10"; interface = "enp0s20f0u5"; prefixLength = 16; }`; deploy with `nix develop --command panix deploy -t envy` (tag `x86`, also `deploy:x86` in CI).
-- Per-service files, all imported from `default.nix`: `adguard.nix` (DNS), `jellyfin.nix` (media), `rclone.nix` (B2 media sync, units disabled), `homeassistant.nix` (smart home), `networking.nix` (DNS plumbing and firewall), `hardware.nix`.
+- Per-service files, all imported from `default.nix`: `adguard.nix` (DNS), `jellyfin.nix` (media), `rclone.nix` (B2 media sync, units disabled), `homeassistant.nix` (smart home), `https.nix` (internal HTTPS vhosts via `common/https`), `networking.nix` (DNS plumbing and firewall), `hardware.nix`.
 - Secrets: `hosts/envy/secrets.yaml`, encrypted to both admins + `server_envy` only (`rclone_config` today).
 
 ## Local Contracts
@@ -16,10 +16,15 @@ Always-on house server: AdGuard Home as the LAN DNS resolver, Jellyfin on the
 ### DNS / networking
 
 - AdGuard Home serves DNS on `0.0.0.0:53` and its UI on `0.0.0.0:3003`; upstreams are Quad9 via `127.0.0.1:51` / `[::1]:51`.
-- Service and host names for LAN clients (`paperless.home`, `jellyfin.home`, `homeassistant.home`, `ha.home`, `adguard.home`, `<host>.home`, `hermes.home`) are `services.adguardhome.settings.filtering.rewrites` in `adguard.nix`. `mutableSettings` is on and the module merges the Nix settings into `AdGuardHome.yaml` at every start with Nix winning, so the list belongs in the file — a rewrite added only in the UI is replaced on the next restart. `hermes.home` answers the tailnet IP (`100.77.170.127`) because the dashboard binds `tailscale0` only; everything else answers the LAN IP. clawfinger keeps the same names in its dnscrypt cloaking rules because it does not use AdGuard as resolver.
+- Service and host names for LAN clients (`paperless.home`, `jellyfin.home`, `homeassistant.home`, `ha.home`, `adguard.home`, `<host>.home`, `hermes.home`) are `services.adguardhome.settings.filtering.rewrites` in `adguard.nix`. `mutableSettings` is on and the module merges the Nix settings into `AdGuardHome.yaml` at every start with Nix winning, so the list belongs in the file — a rewrite added only in the UI is replaced on the next restart. `hermes.home` answers envy17's LAN IP (`10.0.0.12`) so LAN clients hit envy17's local Caddy proxy, which forwards to the tailscale0-only dashboard; everything else answers its host's LAN IP. clawfinger keeps the same names in its dnscrypt cloaking rules because it does not use AdGuard as resolver.
 - envy is the tailnet's subnet router (`networking.nix`: `useRoutingFeatures = "server"` via `mkForce`, `extraSetFlags = [ "--advertise-routes=10.0.0.0/24" ]`, `checkReversePath = "loose"`), so tailnet clients reach the LAN and the `.home` answers above work remotely. The route needs approval in the Tailscale admin console (Machines → envy → route settings), and split DNS `home` → `100.84.162.30` lives there too — neither is in the repo. Tailnet devices without split DNS still resolve `<host>.tail6fda3.ts.net` through MagicDNS.
 - `networking.nix` pins `/etc/resolv.conf` to `127.0.0.1`, disables `resolvconf`, `NetworkManager` DNS and `systemd-resolved`, and sets `net.ipv4.ip_forward = 1` plus `ip_unprivileged_port_start = 0`. Do not re-enable any DNS manager: it overwrites the static file and AdGuard stops answering for the LAN.
 - Firewall ports live in `networking.nix`; new services add theirs there or next to their service.
+
+### Internal HTTPS
+
+- `https.nix` enables `homelab.https` (`common/https`) with `jellyfin.home` → `127.0.0.1:8096`, `homeassistant.home` (`ha.home` alias) → `127.0.0.1:8123` and `adguard.home` → `127.0.0.1:3003`; Caddy serves 443/80 with the shared internal CA.
+- `homeassistant.nix` sets `external_url`/`internal_url` to `https://homeassistant.home` and trusts Caddy as proxy (`http.trusted_proxies = [ "127.0.0.1" "::1" ]`, `use_x_forwarded_for = true`).
 
 ### Jellyfin
 
@@ -50,6 +55,8 @@ nix eval --json '.#nixosConfigurations.envy.config.systemd.services.home-assista
 ssh nixos@10.0.0.10 'systemctl status home-assistant'
 ssh nixos@10.0.0.10 'ss -ltn | grep 8123'
 ssh nixos@10.0.0.10 'stat -c "%a %U %n" /var/lib/hass /var/lib/hass/.storage'
+ssh nixos@10.0.0.10 'systemctl status caddy; ss -ltn | grep -E ":(80|443)"'
+curl -sSI --cacert common/https/internal-ca.crt https://homeassistant.home/ | head -1
 ```
 
 ## Child DOX Index

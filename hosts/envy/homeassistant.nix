@@ -28,8 +28,17 @@
     ];
     config = {
       default_config = { };
-      homeassistant.name = "Home";
-      homeassistant.unit_system = "metric";
+      homeassistant = {
+        name = "Home";
+        unit_system = "metric";
+        external_url = "https://homeassistant.home";
+        internal_url = "https://homeassistant.home";
+      };
+      # Caddy on this host terminates TLS for homeassistant.home.
+      http = {
+        use_x_forwarded_for = true;
+        trusted_proxies = [ "127.0.0.1" "::1" ];
+      };
     };
   };
 
