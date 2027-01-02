@@ -6,6 +6,7 @@
     ./users.nix
     ./hermes.nix
     ./gitlab-runner.nix
+    ./https.nix
     ./factory-sandbox.nix
     ./factory-wake.nix
   ];

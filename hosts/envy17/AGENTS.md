@@ -10,7 +10,7 @@ Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners use
 - Runner configuration: `hosts/envy17/gitlab-runner.nix`.
 - Runner auth tokens: `hosts/envy17/secrets.yaml` (`gitlab_runner_token`, `gitlab_runner_nixos_token`, `gitlab_runner_group_token`, `gitlab_runner_factory_token`, `gitlab_runner_ai_skills_token`).
 - Pipeline definition: `.gitlab-ci.yml` at the repository root.
-- Hermes-agent configuration: `hosts/envy17/hermes.nix` (enabled via `default.nix` imports).
+- Hermes-agent configuration: `hosts/envy17/hermes.nix` (enabled via `default.nix` imports); LAN HTTPS vhost `hermes.home` in `hosts/envy17/https.nix` via `common/https`.
 - Hermes credential: `hosts/envy17/secrets.yaml` (`hermes_env`) holds the provider API keys (OpenRouter, Ollama Cloud, Nous Portal), `PAPERLESS_TOKEN` (the paperless API token the MCP server reads) and `HASS_TOKEN` (the Home Assistant long-lived access token the `ha_*` tools read). `hosts/envy17/gcp-config.json` is unused since Google Chat support was removed.
 
 ## Local Contracts
@@ -50,7 +50,7 @@ Server host at `10.0.0.12` that also hosts the project-scoped GitLab runners use
 ### hermes-agent
 
 - `hermes.nix` imports the NixOS module straight from the `hermes-agent` flake input and runs `services.hermes-agent` on the host (container disabled), state under `/var/lib/hermes`. No chat platform integration — Google Chat (and with it the adapter patch, the Pub/Sub `PYTHONPATH` injection and the `hermes_gcp_key` sops secret) was deliberately removed; re-add it only with the empty-data upstream fix verified (hermes-agent 0.19.1+ ACKed empty `message.data` events).
-- The dashboard backend runs as a separate `hermes-backend.service` (`backend.mode = "dashboard"`), bound to the tailscale0 interface address (`waitFor = "interface"`), so it is reachable **only via the tailnet**. Two address strings work: `http://100.77.170.127:9119` (bind address) and `http://envy17.tail6fda3.ts.net:9119` (MagicDNS) — the latter because `dashboard.public_url` was set after the Ares mobile companion got 400s from the Host-header rebinding guard (it sends `Host: envy17.tail6fda3.ts.net:9119`). Settings-only changes do not restart `hermes-backend`; restart it manually after config edits. The backend never serves on the default API-server port 8642.
+- The dashboard backend runs as a separate `hermes-backend.service` (`backend.mode = "dashboard"`), bound to the tailscale0 interface address (`waitFor = "interface"`), so the backend itself is reachable **only via the tailnet**. Two direct address strings work: `http://100.77.170.127:9119` (bind address) and `http://envy17.tail6fda3.ts.net:9119` (MagicDNS) — the latter because `dashboard.public_url` was set after the Ares mobile companion got 400s from the Host-header rebinding guard (it sends `Host: envy17.tail6fda3.ts.net:9119`). On the LAN, `https://hermes.home` is served by this host's Caddy (`https.nix`) proxying to `http://100.77.170.127:9119` and rewriting `Host`/`Origin` to the bound host (`100.77.170.127:9119` / `http://100.77.170.127:9119`) so the Host and WebSocket Origin checks pass; `hermes.home` in envy's AdGuard rewrites answers `10.0.0.12`. Settings-only changes do not restart `hermes-backend`; restart it manually after config edits. The backend never serves on the default API-server port 8642.
 - Dashboard auth: non-loopback binds require an auth provider, so two are stacked:
   - **Session-token provider** (`backend.sessionTokenFile` → `config.sops.secrets."hermes_dashboard_token"`): token-mode clients authorize with `Authorization: Bearer <token>` or `/api/ws?token=<token>` — this is what the mobile companion and Hermes Desktop use.
   - **Basic provider** (`settings.dashboard.basic_auth.username/password_hash` in the rendered config): browser login form (`aedu`). The scrypt hash is committed, the plaintext password is not; the `secret` (HMAC session key) ships via `config.sops.secrets."hermes_dashboard_secret"` as a systemd EnvironmentFile.
@@ -83,6 +83,8 @@ ssh nixos@10.0.0.12 'systemctl status hermes-agent'
 ssh nixos@10.0.0.12 'systemd-cat --journal-match,_SYSTEMD_UNIT=hermes-agent.service -n 50'
 ssh nixos@10.0.0.12 'stat -c "%a %n" /var/lib/hermes /var/lib/hermes/.hermes'   # group-writable (2770) breaks Ares; 2750/0700 is the healthy state
 ssh nixos@10.0.0.12 'systemctl is-active hermes-backend; ss -ltn | grep 9119'
+ssh nixos@10.0.0.12 'systemctl status caddy; ss -ltn | grep -E ":(80|443)"'
+curl -sSI --cacert common/https/internal-ca.crt https://hermes.home/ | head -1
 ssh nixos@10.0.0.12 'journalctl -u hermes-agent --since today | grep -i mcp | tail -20'
 nix eval --json '.#nixosConfigurations.envy17.config.services.hermes-agent.settings.mcp_servers'
 nix eval --raw '.#nixosConfigurations.envy17.config.boot.binfmt.emulatedSystems' \
